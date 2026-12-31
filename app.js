@@ -75,7 +75,7 @@
     const acc = { expense: 0, income: 0 };
     list.forEach((t) => {
       if (t.kind === 'revenu') acc.income += Number(t.amount);
-      else acc.expense += Number(t.amount);
+      else if (t.kind === 'depense') acc.expense += Number(t.amount);
     });
     return acc;
   }
@@ -84,7 +84,8 @@
     let balance = Number(account.initial_balance) || 0;
     state.transactions.forEach((t) => {
       if (t.account_id === account.id) {
-        balance += t.kind === 'revenu' ? Number(t.amount) : -Number(t.amount);
+        if (t.kind === 'revenu') balance += Number(t.amount);
+        else if (t.kind === 'depense') balance -= Number(t.amount);
       }
     });
     return balance;
@@ -116,9 +117,11 @@
     ).join('');
     const depenses = state.categories.filter((c) => c.kind === 'depense');
     const revenus = state.categories.filter((c) => c.kind === 'revenu');
+    const transactions = state.categories.filter((c) => c.kind === 'transaction');
     let html = '<option value="">Sans catégorie</option>';
     if (depenses.length) html += '<optgroup label="Dépenses">' + build(depenses) + '</optgroup>';
     if (revenus.length) html += '<optgroup label="Revenus">' + build(revenus) + '</optgroup>';
+    if (transactions.length) html += '<optgroup label="Transactions">' + build(transactions) + '</optgroup>';
     return html;
   }
 
@@ -178,8 +181,8 @@
   function transactionsTable(list) {
     if (!list.length) return '<p class="muted">Aucune opération pour cette période.</p>';
     const rows = list.map((t) => {
-      const sign = t.kind === 'depense' ? '−' : '+';
-      const cssClass = t.kind === 'depense' ? 'txt-depense' : 'txt-revenu';
+      const sign = t.kind === 'depense' ? '−' : t.kind === 'revenu' ? '+' : '';
+      const cssClass = t.kind === 'depense' ? 'txt-depense' : t.kind === 'revenu' ? 'txt-revenu' : 'muted';
       return '<tr>' +
         '<td>' + esc(t.date) + '</td>' +
         '<td>' + esc(t.label || '—') + '</td>' +
@@ -206,6 +209,7 @@
         '<div><label for="t-kind">Type</label><select id="t-kind" name="kind">' +
           '<option value="depense"' + (kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
           '<option value="revenu"' + (kind === 'revenu' ? ' selected' : '') + '>Revenu</option>' +
+          '<option value="transaction"' + (kind === 'transaction' ? ' selected' : '') + '>Transaction</option>' +
         '</select></div>' +
         '<div><label for="t-amount">Montant (€)</label><input id="t-amount" name="amount" type="number" step="0.01" min="0" required value="' + esc(value('amount', '')) + '"></div>' +
         '<div><label for="t-label">Libellé</label><input id="t-label" name="label" type="text" value="' + esc(value('label', '')) + '"></div>' +
@@ -258,7 +262,7 @@
     const editing = state.categories.find((c) => c.id === state.editingCategoryId);
     const rows = state.categories.map((c) =>
       '<tr><td><span class="dot" style="background:' + esc(c.color) + '"></span></td>' +
-      '<td>' + esc(c.name) + '</td><td>' + (c.kind === 'revenu' ? 'Revenu' : 'Dépense') + '</td>' +
+      '<td>' + esc(c.name) + '</td><td>' + (c.kind === 'revenu' ? 'Revenu' : c.kind === 'transaction' ? 'Transaction' : 'Dépense') + '</td>' +
       '<td><button class="btn btn-small" data-action="edit-category" data-id="' + esc(c.id) + '">Modifier</button>' +
       '<button class="btn btn-danger" data-action="delete-category" data-id="' + esc(c.id) + '">Suppr.</button></td></tr>'
     ).join('');
@@ -272,6 +276,7 @@
         '<div><label for="c-kind">Type</label><select id="c-kind" name="kind">' +
           '<option value="depense"' + (!editing || editing.kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
           '<option value="revenu"' + (editing && editing.kind === 'revenu' ? ' selected' : '') + '>Revenu</option>' +
+          '<option value="transaction"' + (editing && editing.kind === 'transaction' ? ' selected' : '') + '>Transaction</option>' +
         '</select></div>' +
         '<div><label for="c-color">Couleur</label><input id="c-color" name="color" type="color" value="' + esc(editing ? editing.color : '#ff4d00') + '"></div>' +
       '</div>' +

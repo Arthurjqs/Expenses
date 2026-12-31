@@ -8,6 +8,7 @@ Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone
 - Tableau de bord : graphiques de synthèse (6 derniers mois) et résumé par catégorie
 - Catégories modifiables avec couleurs (dépenses et revenus)
 - Comptes courant et épargne avec solde calculé
+- Type d'opération « transaction » pour ce qui n'est ni une dépense ni un revenu (enregistré sans affecter les totaux ni les soldes)
 - Dépenses isolées par voyage / vacances
 - Import semi-automatique des dépenses Tricount via fichier CSV (avec aperçu, confirmation et ignore des doublons)
 - Synchronisation des données entre appareils via Supabase (actualisation à l'ouverture)
@@ -31,6 +32,10 @@ Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone
 - Créer un **second compte** : il ne doit voir aucune donnée du premier.
 - Importer un CSV représentatif : colonnes manquantes, montants négatifs, dates ambiguës, doublons → vérifier l'aperçu puis confirmer.
 - Sur Mac **et** iPhone : vérifier que la session est conservée après actualisation et que les messages d'erreur sont clairs.
+
+## Mise à jour d'une installation existante
+
+Re-exécutez `supabase/schema.sql` dans le **SQL Editor** de Supabase : le script met à jour les types autorisés (il ajoute « transaction »).
 
 ## Notes de conception
 

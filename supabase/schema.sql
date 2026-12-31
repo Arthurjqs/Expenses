@@ -12,7 +12,7 @@ create table if not exists public.categories (
   user_id uuid not null references auth.users (id) on delete cascade,
   name text not null,
   color text not null default '#FF4D00',
-  kind text not null default 'depense' check (kind in ('depense', 'revenu')),
+  kind text not null default 'depense' check (kind in ('depense', 'revenu', 'transaction')),
   created_at timestamptz not null default now()
 );
 
@@ -29,7 +29,7 @@ create table if not exists public.transactions (
   account_id uuid references public.accounts (id) on delete set null,
   category_id uuid references public.categories (id) on delete set null,
   trip_id uuid references public.trips (id) on delete set null,
-  kind text not null check (kind in ('depense', 'revenu')),
+  kind text not null check (kind in ('depense', 'revenu', 'transaction')),
   label text not null default '',
   amount numeric(12, 2) not null check (amount > 0),
   date date not null,
@@ -37,6 +37,11 @@ create table if not exists public.transactions (
 );
 
 create index if not exists transactions_user_date_idx on public.transactions (user_id, date desc);
+
+alter table public.categories drop constraint if exists categories_kind_check;
+alter table public.categories add constraint categories_kind_check check (kind in ('depense', 'revenu', 'transaction'));
+alter table public.transactions drop constraint if exists transactions_kind_check;
+alter table public.transactions add constraint transactions_kind_check check (kind in ('depense', 'revenu', 'transaction'));
 
 alter table public.accounts enable row level security;
 alter table public.categories enable row level security;

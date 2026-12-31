@@ -22,6 +22,7 @@
 
   const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
   const MONTH_NAMES = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  const PRESET_COLORS = ['#ff4d00', '#16324f', '#2e7d32', '#c62828', '#6a1b9a', '#00838f', '#f9a825', '#ad1457', '#5d4037', '#607d8b', '#1565c0', '#00695c', '#4a148c', '#e65100', '#37474f', '#6d4c41'];
 
   function $(selector) {
     return document.querySelector(selector);
@@ -332,6 +333,28 @@
       '<div class="card"><h3>Opérations du mois</h3>' + transactionsTable(list) + '</div>';
   }
 
+  function colorPaletteHtml(editing) {
+    const usedColors = state.categories
+      .filter((c) => !editing || c.id !== editing.id)
+      .map((c) => (c.color || '').toLowerCase());
+    const colors = PRESET_COLORS.slice();
+    if (editing && editing.color && colors.indexOf(editing.color.toLowerCase()) === -1) colors.push(editing.color);
+    let defaultColor = editing ? (editing.color || '').toLowerCase() : '';
+    if (!defaultColor) {
+      const firstFree = colors.find((c) => usedColors.indexOf(c.toLowerCase()) === -1);
+      defaultColor = firstFree ? firstFree.toLowerCase() : colors[0].toLowerCase();
+    }
+    return colors.map((color) => {
+      const isUsed = usedColors.indexOf(color.toLowerCase()) !== -1;
+      const isCurrent = color.toLowerCase() === defaultColor;
+      const disabled = isUsed && !isCurrent;
+      return '<label class="color-option' + (disabled ? ' used' : '') + '" title="' + esc(color) + (disabled ? ' (déjà utilisée)' : '') + '">' +
+        '<input type="radio" name="color" value="' + esc(color) + '" style="background:' + esc(color) + '"' +
+        (isCurrent ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' +
+        '</label>';
+    }).join('');
+  }
+
   function viewCategories() {
     const editing = state.categories.find((c) => c.id === state.editingCategoryId);
     const rows = state.categories.map((c) =>
@@ -351,7 +374,7 @@
           '<option value="depense"' + (!editing || editing.kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
           '<option value="revenu"' + (editing && editing.kind === 'revenu' ? ' selected' : '') + '>Revenu</option>' +
         '</select></div>' +
-        '<div><label for="c-color">Couleur</label><input id="c-color" name="color" type="color" value="' + esc(editing ? editing.color : '#ff4d00') + '"></div>' +
+        '<div><label>Couleur</label><div class="color-palette">' + colorPaletteHtml(editing) + '</div></div>' +
       '</div>' +
       '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
       (editing ? '<button class="btn btn-ghost" type="button" data-action="cancel-category-edit">Annuler</button>' : '') +
@@ -642,6 +665,9 @@
       color: fd.get('color')
     };
     if (!payload.name) return setAppStatus('Le nom de la catégorie est obligatoire.', true);
+    const color = (payload.color || '').toLowerCase();
+    const duplicate = state.categories.find((c) => c.id !== state.editingCategoryId && (c.color || '').toLowerCase() === color);
+    if (duplicate) return setAppStatus('Cette couleur est déjà utilisée par la catégorie « ' + duplicate.name + ' ». Choisissez une autre couleur.', true);
     const result = state.editingCategoryId
       ? await supabase.from('categories').update(payload).eq('id', state.editingCategoryId)
       : await supabase.from('categories').insert(payload);

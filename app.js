@@ -294,12 +294,30 @@
       '<div class="card"><h3>Opérations récentes</h3>' + transactionsTable(recent) + '</div>';
   }
 
+  function monthOptionsHtml(selectedMonth) {
+    const names = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+    return names.map((name, i) => {
+      const value = String(i + 1).padStart(2, '0');
+      return '<option value="' + value + '"' + (value === selectedMonth ? ' selected' : '') + '>' + name + '</option>';
+    }).join('');
+  }
+
+  function yearOptionsHtml(selectedYear) {
+    const currentYear = new Date().getFullYear();
+    const options = [];
+    for (let y = currentYear + 1; y >= currentYear - 15; y--) {
+      options.push('<option value="' + y + '"' + (String(y) === selectedYear ? ' selected' : '') + '>' + y + '</option>');
+    }
+    return options.join('');
+  }
+
   function viewMonth() {
     let list = monthTransactions(state.month);
     if (state.tripFilter !== 'all') list = list.filter((t) => t.trip_id === state.tripFilter);
     const t = totals(list);
     return '<div class="card"><div class="form-grid">' +
-        '<div><label for="month-picker">Mois</label><input id="month-picker" type="month" value="' + esc(state.month) + '"></div>' +
+        '<div><label for="month-select">Mois</label><select id="month-select">' + monthOptionsHtml(state.month.split('-')[1]) + '</select></div>' +
+        '<div><label for="year-select">Année</label><select id="year-select">' + yearOptionsHtml(state.month.split('-')[0]) + '</select></div>' +
         '<div><label for="trip-filter">Voyage</label><select id="trip-filter">' +
           '<option value="all">Tous les voyages</option>' +
           state.trips.map((trip) => '<option value="' + esc(trip.id) + '"' + (trip.id === state.tripFilter ? ' selected' : '') + '>' + esc(trip.name) + '</option>').join('') +
@@ -793,8 +811,11 @@
       const target = event.target;
       if (target.id === 't-kind') {
         updateTransactionFormFields(target.value);
-      } else if (target.id === 'month-picker') {
-        state.month = target.value;
+      } else if (target.id === 'month-select') {
+        state.month = $('#year-select').value + '-' + target.value;
+        render();
+      } else if (target.id === 'year-select') {
+        state.month = target.value + '-' + state.month.split('-')[1];
         render();
       } else if (target.id === 'trip-filter') {
         state.tripFilter = target.value;

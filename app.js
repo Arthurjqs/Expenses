@@ -469,6 +469,11 @@
     $('#auth-view').classList.add('hidden');
     $('#main-view').classList.remove('hidden');
     $('#logout-btn').classList.remove('hidden');
+    const userNameEl = $('#user-name');
+    if (userNameEl) {
+      userNameEl.textContent = user.email || '';
+      userNameEl.classList.remove('hidden');
+    }
     loadData();
   }
 
@@ -483,6 +488,11 @@
     $('#main-view').classList.add('hidden');
     $('#auth-view').classList.remove('hidden');
     $('#logout-btn').classList.add('hidden');
+    const userNameEl = $('#user-name');
+    if (userNameEl) {
+      userNameEl.classList.add('hidden');
+      userNameEl.textContent = '';
+    }
   }
 
   function bindAuth() {

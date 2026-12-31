@@ -32,7 +32,7 @@ body {
 
 .app-header {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   max-width: 960px;
   margin: 0 auto;
@@ -40,10 +40,36 @@ body {
   border-bottom: 3px solid var(--orange-feu);
 }
 
-.app-header h1 {
-  margin: 0;
-  font-size: 1.5rem;
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.brand-logo {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.brand-name {
+  font-size: 0.85rem;
+  font-weight: 600;
   color: var(--bleu-air-force);
+}
+
+.header-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.user-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--noir);
 }
 
 .card {
@@ -324,5 +350,14 @@ td.amount-cell {
   .tab {
     padding: 8px 10px;
     font-size: 0.85rem;
+  }
+
+  .brand-logo {
+    width: 44px;
+    height: 44px;
+  }
+
+  .user-name {
+    font-size: 1.05rem;
   }
 }

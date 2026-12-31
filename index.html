@@ -10,8 +10,14 @@
 </head>
 <body>
   <header class="app-header">
-    <h1>Eagle Expenses</h1>
-    <button id="logout-btn" class="btn btn-ghost hidden" type="button">Déconnexion</button>
+    <div class="brand">
+      <img src="logo.png?v=2" alt="Eagle Expenses" class="brand-logo">
+      <span class="brand-name">Eagle Expenses</span>
+    </div>
+    <div class="header-right">
+      <span id="user-name" class="user-name hidden"></span>
+      <button id="logout-btn" class="btn btn-ghost hidden" type="button">Déconnexion</button>
+    </div>
   </header>
   <main class="container">
     <section id="auth-view">

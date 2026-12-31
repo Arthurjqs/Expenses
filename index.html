@@ -16,7 +16,10 @@
     </div>
     <div class="header-right">
       <span id="user-name" class="user-name hidden"></span>
-      <button id="logout-btn" class="btn btn-ghost hidden" type="button">Déconnexion</button>
+      <div class="header-actions">
+        <button id="edit-name-btn" class="btn btn-ghost btn-small hidden" type="button">Modifier mon nom</button>
+        <button id="logout-btn" class="btn btn-ghost hidden" type="button">Déconnexion</button>
+      </div>
     </div>
   </header>
   <main class="container">
@@ -27,6 +30,12 @@
         <input id="auth-email" type="email" required autocomplete="email">
         <label for="auth-password">Mot de passe</label>
         <input id="auth-password" type="password" required minlength="6" autocomplete="current-password">
+        <div id="name-fields" class="hidden">
+          <label for="auth-firstname">Prénom</label>
+          <input id="auth-firstname" type="text" autocomplete="given-name">
+          <label for="auth-lastname">Nom</label>
+          <input id="auth-lastname" type="text" autocomplete="family-name">
+        </div>
         <input id="auth-mode" type="hidden" value="login">
         <button class="btn btn-primary" type="submit" id="auth-submit">Se connecter</button>
         <button class="btn btn-ghost" type="button" id="auth-toggle">Créer un compte</button>

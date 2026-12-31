@@ -469,9 +469,13 @@
     $('#auth-view').classList.add('hidden');
     $('#main-view').classList.remove('hidden');
     $('#logout-btn').classList.remove('hidden');
+    const editNameBtn = $('#edit-name-btn');
+    if (editNameBtn) editNameBtn.classList.remove('hidden');
     const userNameEl = $('#user-name');
     if (userNameEl) {
-      userNameEl.textContent = user.email || '';
+      const meta = user.user_metadata || {};
+      const fullName = meta.full_name && meta.full_name.trim() ? meta.full_name : '';
+      userNameEl.textContent = fullName || user.email || '';
       userNameEl.classList.remove('hidden');
     }
     loadData();
@@ -488,6 +492,8 @@
     $('#main-view').classList.add('hidden');
     $('#auth-view').classList.remove('hidden');
     $('#logout-btn').classList.add('hidden');
+    const editNameBtn = $('#edit-name-btn');
+    if (editNameBtn) editNameBtn.classList.add('hidden');
     const userNameEl = $('#user-name');
     if (userNameEl) {
       userNameEl.classList.add('hidden');
@@ -503,7 +509,10 @@
       const mode = $('#auth-mode').value;
       setAuthStatus('');
       if (mode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({ email: email, password: password });
+        const firstName = $('#auth-firstname').value.trim();
+        const lastName = $('#auth-lastname').value.trim();
+        const fullName = (firstName + ' ' + lastName).trim();
+        const { data, error } = await supabase.auth.signUp({ email: email, password: password, options: { data: { full_name: fullName } } });
         if (error) return setAuthStatus(error.message, true);
         if (!data.session) setAuthStatus('Compte créé. Vérifiez votre e-mail pour confirmer votre inscription, puis connectez-vous.');
       } else {
@@ -515,6 +524,7 @@
       const modeInput = $('#auth-mode');
       const signup = modeInput.value === 'login';
       modeInput.value = signup ? 'signup' : 'login';
+      $('#name-fields').classList.toggle('hidden', !signup);
       $('#auth-title').textContent = signup ? 'Créer un compte' : 'Connexion';
       $('#auth-submit').textContent = signup ? 'Créer le compte' : 'Se connecter';
       $('#auth-toggle').textContent = signup ? 'J\'ai déjà un compte' : 'Créer un compte';
@@ -752,6 +762,17 @@
     bindTabs();
     bindView();
     $('#logout-btn').addEventListener('click', () => supabase.auth.signOut());
+    $('#edit-name-btn').addEventListener('click', async () => {
+      const meta = (state.user && state.user.user_metadata) || {};
+      const input = prompt('Votre prénom et nom :', meta.full_name || '');
+      if (input === null) return;
+      const fullName = input.trim();
+      const { error } = await supabase.auth.updateUser({ data: { full_name: fullName } });
+      if (error) return setAppStatus(error.message, true);
+      const { data } = await supabase.auth.getUser();
+      if (data.user) enterApp(data.user);
+      setAppStatus('Nom mis à jour.');
+    });
     supabase.auth.onAuthStateChange((_event, session) => {
       if (session && session.user) enterApp(session.user);
       else exitApp();

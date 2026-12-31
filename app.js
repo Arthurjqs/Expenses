@@ -248,13 +248,13 @@
     ).join('');
   }
 
-  function transactionFormHtml() {
-    const editing = state.transactions.find((t) => t.id === state.editingTransactionId);
+  function transactionFormHtml(mode) {
+    const editing = mode === 'import' ? null : state.transactions.find((t) => t.id === state.editingTransactionId);
     const today = new Date().toISOString().slice(0, 10);
     const value = (key, fallback) => (editing && editing[key] != null ? editing[key] : fallback);
     const kind = value('kind', 'depense');
     const sens = value('sens', 'avance');
-    return '<div class="card"><h3>' + (editing ? 'Modifier l\'opération' : 'Ajouter une opération') + '</h3>' +
+    return '<div class="card"><h3>' + (mode === 'import' ? 'Saisie multiple (sans CSV)' : (editing ? 'Modifier l\'opération' : 'Ajouter une opération')) + '</h3>' +
       '<form id="transaction-form"><div class="form-grid">' +
         '<div><label for="t-kind">Type</label><select id="t-kind" name="kind">' +
           '<option value="depense"' + (kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
@@ -388,10 +388,11 @@
         items.slice(0, 8).map((it) => '<tr><td>' + esc(it.date) + '</td><td>' + esc(it.label || '—') + '</td><td>' + esc(it.categories && it.categories.length ? it.categories.join(' | ') : (it.category || '—')) + '</td><td class="amount-cell">' + fmt(it.amount) + '</td></tr>').join('') +
         '</tbody></table></div>'
       : '';
-    return '<div class="card"><h3>Importer des dépenses Tricount</h3>' +
+    return transactionFormHtml('import') +
+      '<div class="card"><h3>Import CSV</h3>' +
       '<p>Importez un fichier <strong>CSV</strong> (un seul tableau). Colonnes reconnues : <strong>date</strong>, <strong>label</strong>, <strong>amount</strong>, <strong>categories</strong> (facultatif).</p>' +
       '<p class="muted">Dates : JJ/MM/AAAA ou AAAA-MM-JJ. Montants : 42,50 ou 42.50. Pour plusieurs catégories dans la colonne <strong>categories</strong>, séparez-les par <strong>|</strong> (ex. <code>Restaurants|Extra</code>). Les noms doivent correspondre à vos catégories existantes.</p>' +
-      '<p><a href="https://github.com/Arthurjqs/Expenses/blob/main/import-modele.csv" target="_blank" rel="noopener">Télécharger le modèle CSV</a> · Pour Tricount, exportez d\'abord en CSV (outil tiers) puis importez.</p>' +
+      '<p><a href="import-modele.csv?v=4" download="import-modele.csv" type="text/csv">Télécharger le modèle CSV</a> · Pour Tricount, exportez d\'abord en CSV (outil tiers) puis importez.</p>' +
       '<form id="import-form">' +
       '<label for="import-file">Fichier CSV</label><input id="import-file" type="file" accept=".csv,text/csv">' +
       (items.length ? '<div class="form-grid">' +
@@ -439,6 +440,26 @@
     return '<div class="card"><h3>Dettes / tiers</h3><p class="muted">Suivi automatique de ce que vous avez avancé et de ce qui vous a été remboursé.</p><div class="table-wrap"><table><thead><tr><th>Personne</th><th>Avancé</th><th>Remboursé</th><th>Solde</th></tr></thead><tbody>' + tableRows + '</tbody></table></div></div>';
   }
 
+  function viewProfile() {
+    const user = state.user || {};
+    const meta = user.user_metadata || {};
+    const fullName = meta.full_name || '';
+    return '<div class="card"><h3>Mon profil</h3>' +
+      '<form id="profile-name-form">' +
+      '<label for="p-fullname">Prénom et nom</label>' +
+      '<input id="p-fullname" name="full_name" type="text" value="' + esc(fullName) + '">' +
+      '<button class="btn btn-primary" type="submit">Enregistrer le nom</button>' +
+      '</form>' +
+      '<form id="profile-email-form">' +
+      '<label for="p-email">Adresse e-mail</label>' +
+      '<input id="p-email" name="email" type="email" value="' + esc(user.email || '') + '">' +
+      '<button class="btn btn-primary" type="submit">Modifier l\'e-mail</button>' +
+      '<p class="muted">Un e-mail de confirmation sera envoyé à la nouvelle adresse.</p>' +
+      '</form>' +
+      '<button class="btn btn-ghost" data-action="logout" type="button">Se déconnecter</button>' +
+      '</div>';
+  }
+
   function render() {
     const tabs = [
       ['dashboard', 'Tableau de bord'],
@@ -447,7 +468,8 @@
       ['comptes', 'Comptes'],
       ['voyages', 'Voyages'],
       ['dettes', 'Dettes'],
-      ['importer', 'Importer']
+      ['importer', 'Importer'],
+      ['profile', 'Profil']
     ];
     $('#tabs').innerHTML = tabs.map(([id, label]) =>
       '<button class="tab' + (state.tab === id ? ' active' : '') + '" data-tab="' + id + '">' + label + '</button>'
@@ -459,6 +481,7 @@
     else if (state.tab === 'comptes') container.innerHTML = viewAccounts();
     else if (state.tab === 'voyages') container.innerHTML = viewTrips();
     else if (state.tab === 'dettes') container.innerHTML = viewDettes();
+    else if (state.tab === 'profile') container.innerHTML = viewProfile();
     else container.innerHTML = viewImport();
     const kindSelect = $('#t-kind');
     if (kindSelect) updateTransactionFormFields(kindSelect.value);
@@ -491,8 +514,6 @@
     $('#auth-view').classList.add('hidden');
     $('#main-view').classList.remove('hidden');
     $('#logout-btn').classList.remove('hidden');
-    const editNameBtn = $('#edit-name-btn');
-    if (editNameBtn) editNameBtn.classList.remove('hidden');
     const userNameEl = $('#user-name');
     if (userNameEl) {
       const meta = user.user_metadata || {};
@@ -514,8 +535,6 @@
     $('#main-view').classList.add('hidden');
     $('#auth-view').classList.remove('hidden');
     $('#logout-btn').classList.add('hidden');
-    const editNameBtn = $('#edit-name-btn');
-    if (editNameBtn) editNameBtn.classList.add('hidden');
     const userNameEl = $('#user-name');
     if (userNameEl) {
       userNameEl.classList.add('hidden');
@@ -736,6 +755,8 @@
         state.tripFilter = id;
         state.tab = 'mois';
         render();
+      } else if (action === 'logout') {
+        await supabase.auth.signOut();
       }
     });
 
@@ -745,6 +766,20 @@
       if (form.id === 'transaction-form') await saveTransaction(form);
       else if (form.id === 'category-form') await saveCategory(form);
       else if (form.id === 'account-form') await saveAccount(form);
+      else if (form.id === 'profile-name-form') {
+        const fullName = String(new FormData(form).get('full_name') || '').trim();
+        const { error } = await supabase.auth.updateUser({ data: { full_name: fullName } });
+        if (error) return setAppStatus(error.message, true);
+        const { data } = await supabase.auth.getUser();
+        if (data.user) enterApp(data.user);
+        setAppStatus('Nom mis à jour.');
+      }
+      else if (form.id === 'profile-email-form') {
+        const email = String(new FormData(form).get('email') || '').trim();
+        const { error } = await supabase.auth.updateUser({ email: email });
+        if (error) return setAppStatus(error.message, true);
+        setAppStatus('Un e-mail de confirmation a été envoyé à la nouvelle adresse.');
+      }
       else if (form.id === 'trip-form') {
         const name = String(new FormData(form).get('name') || '').trim();
         if (!name) return;
@@ -788,16 +823,11 @@
     bindTabs();
     bindView();
     $('#logout-btn').addEventListener('click', () => supabase.auth.signOut());
-    $('#edit-name-btn').addEventListener('click', async () => {
-      const meta = (state.user && state.user.user_metadata) || {};
-      const input = prompt('Votre prénom et nom :', meta.full_name || '');
-      if (input === null) return;
-      const fullName = input.trim();
-      const { error } = await supabase.auth.updateUser({ data: { full_name: fullName } });
-      if (error) return setAppStatus(error.message, true);
-      const { data } = await supabase.auth.getUser();
-      if (data.user) enterApp(data.user);
-      setAppStatus('Nom mis à jour.');
+    $('#user-name').addEventListener('click', () => {
+      if (state.user) {
+        state.tab = 'profile';
+        render();
+      }
     });
     supabase.auth.onAuthStateChange((_event, session) => {
       if (session && session.user) enterApp(session.user);

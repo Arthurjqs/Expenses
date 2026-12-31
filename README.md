@@ -11,6 +11,8 @@ Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone
 - Dépenses isolées par voyage / vacances
 - Types d'opérations : Dépense, Revenu, Transfert (entre vos comptes), Tiers (avances et remboursements)
 - Tableau des dettes : suivi automatique des avances et remboursements avec vos proches
+- Profil utilisateur : clic sur votre nom pour voir/modifier votre nom et votre e-mail, et vous déconnecter
+- Saisie multiple sans CSV dans l'onglet Importer (avec vos catégories et types)
 - Import semi-automatique des dépenses Tricount via fichier CSV (avec aperçu, confirmation et ignore des doublons)
 - Synchronisation des données entre appareils via Supabase (actualisation à l'ouverture)
 

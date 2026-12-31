@@ -87,7 +87,7 @@
     date: ['date', 'jour', 'day'],
     label: ['label', 'description', 'libelle', 'nom', 'title', 'memo', 'note', 'commentaire', 'payee'],
     amount: ['amount', 'montant', 'total', 'value', 'price', 'prix', 'debit', 'somme'],
-    category: ['category', 'categorie', 'cat', 'type']
+    categories: ['categories', 'category', 'categorie', 'cat', 'type', 'tags']
   };
 
   function pick(obj, aliases) {
@@ -144,11 +144,16 @@
         skipped++;
         return;
       }
+      const categoriesRaw = pick(obj, ALIASES.categories);
+      const categories = categoriesRaw
+        ? categoriesRaw.split('|').map((s) => s.trim()).filter((s) => s !== '')
+        : [];
       items.push({
         date: date,
         label: pick(obj, ALIASES.label),
         amount: amount,
-        category: pick(obj, ALIASES.category)
+        category: categories.length ? categories[0] : '',
+        categories: categories
       });
     });
     return { items: items, skipped: skipped };

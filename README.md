@@ -6,7 +6,7 @@ Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone
 
 - Tableaux des dépenses et revenus par mois
 - Tableau de bord : graphiques de synthèse (6 derniers mois) et résumé par catégorie
-- Catégories modifiables avec couleurs (dépenses et revenus)
+- Catégories modifiables avec couleurs ; une opération peut avoir **plusieurs catégories**
 - Comptes courant et épargne avec solde calculé
 - Dépenses isolées par voyage / vacances
 - Types d'opérations : Dépense, Revenu, Transfert (entre vos comptes), Tiers (avances et remboursements)
@@ -42,7 +42,18 @@ Re-exécutez `supabase/schema.sql` dans le **SQL Editor** de Supabase : le scrip
 
 - Pas de Realtime : les données sont rechargées à l'ouverture, après connexion et après chaque modification.
 - Les transferts entre comptes et les opérations « Tiers » ne comptent pas comme dépenses ou revenus, mais ils mettent à jour les soldes des comptes.
+- Dans le résumé par catégorie, une opération avec plusieurs catégories compte dans **chacune** de ses catégories.
 - Partage multi-utilisateurs : évolution future (espaces de travail + membres) ; `user_id` reste simple pour l'instant.
+
+## Format d'import CSV
+
+Le fichier CSV doit contenir **un seul tableau** avec les colonnes : `date`, `label`, `amount`, `categories` (facultatif).
+- Dates : `JJ/MM/AAAA` ou `AAAA-MM-JJ`
+- Montants : `42,50` ou `42.50`
+- Plusieurs catégories : séparées par `|` dans la colonne `categories` (ex. `Restaurants|Extra`)
+- Les noms de catégories doivent correspondre à ceux de l'onglet **Catégories**
+
+Voir [import-modele.csv](import-modele.csv) pour un exemple.
 
 ## Import Tricount
 

@@ -29,6 +29,7 @@ create table if not exists public.transactions (
   account_id uuid references public.accounts (id) on delete set null,
   to_account_id uuid references public.accounts (id) on delete set null,
   category_id uuid references public.categories (id) on delete set null,
+  category_ids text,
   trip_id uuid references public.trips (id) on delete set null,
   kind text not null check (kind in ('depense', 'revenu', 'transfert', 'tiers')),
   sens text,
@@ -42,6 +43,8 @@ create index if not exists transactions_user_date_idx on public.transactions (us
 
 alter table public.transactions add column if not exists to_account_id uuid references public.accounts (id) on delete set null;
 alter table public.transactions add column if not exists sens text;
+alter table public.transactions add column if not exists category_ids text;
+update public.transactions set category_ids = category_id::text where category_id is not null and (category_ids is null or category_ids = '');
 alter table public.transactions drop constraint if exists transactions_kind_check;
 alter table public.transactions add constraint transactions_kind_check check (kind in ('depense', 'revenu', 'transfert', 'tiers'));
 alter table public.transactions drop constraint if exists transactions_sens_check;

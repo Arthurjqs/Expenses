@@ -182,6 +182,11 @@
     ).join('');
   }
 
+  function accountName(accountId) {
+    const account = state.accounts.find((a) => a.id === accountId);
+    return account ? account.name : '—';
+  }
+
   function transactionsTable(list) {
     if (!list.length) return '<p class="muted">Aucune opération pour cette période.</p>';
     const rows = list.map((t) => {
@@ -201,9 +206,9 @@
         : t.kind === 'tiers'
           ? '<span class="muted">' + (t.sens === 'remboursement' ? 'Remboursement' : 'Avance') + '</span>'
           : categoryChip(t);
-      let accountCell = esc(t.accounts ? t.accounts.name : '—');
+      let accountCell = esc(accountName(t.account_id));
       if (t.kind === 'transfert') {
-        accountCell += ' → ' + esc(t.to_accounts ? t.to_accounts.name : '—');
+        accountCell += ' → ' + esc(accountName(t.to_account_id));
       }
       const labelText = t.label || (t.kind === 'transfert' ? 'Transfert' : '—');
       return '<tr>' +
@@ -444,7 +449,7 @@
       supabase.from('accounts').select('*').order('created_at'),
       supabase.from('categories').select('*').order('created_at'),
       supabase.from('trips').select('*').order('created_at'),
-      supabase.from('transactions').select('*, accounts(name), categories(name, color), trips(name), to_accounts:accounts!transactions_to_account_id_fkey(name)').order('date', { ascending: false })
+      supabase.from('transactions').select('*, categories(name, color), trips(name)').order('date', { ascending: false })
     ]);
     const error = accounts.error || categories.error || trips.error || transactions.error;
     if (error) {

@@ -27,9 +27,11 @@ create table if not exists public.transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
   account_id uuid references public.accounts (id) on delete set null,
+  to_account_id uuid references public.accounts (id) on delete set null,
   category_id uuid references public.categories (id) on delete set null,
   trip_id uuid references public.trips (id) on delete set null,
-  kind text not null check (kind in ('depense', 'revenu')),
+  kind text not null check (kind in ('depense', 'revenu', 'transfert', 'tiers')),
+  sens text,
   label text not null default '',
   amount numeric(12, 2) not null check (amount > 0),
   date date not null,
@@ -37,6 +39,15 @@ create table if not exists public.transactions (
 );
 
 create index if not exists transactions_user_date_idx on public.transactions (user_id, date desc);
+
+alter table public.transactions add column if not exists to_account_id uuid references public.accounts (id) on delete set null;
+alter table public.transactions add column if not exists sens text;
+alter table public.transactions drop constraint if exists transactions_kind_check;
+alter table public.transactions add constraint transactions_kind_check check (kind in ('depense', 'revenu', 'transfert', 'tiers'));
+alter table public.transactions drop constraint if exists transactions_sens_check;
+alter table public.transactions add constraint transactions_sens_check check (sens is null or sens in ('avance', 'remboursement'));
+
+notify pgrst, 'reload schema';
 
 alter table public.accounts enable row level security;
 alter table public.categories enable row level security;

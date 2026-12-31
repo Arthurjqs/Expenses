@@ -9,6 +9,8 @@ Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone
 - Catégories modifiables avec couleurs (dépenses et revenus)
 - Comptes courant et épargne avec solde calculé
 - Dépenses isolées par voyage / vacances
+- Types d'opérations : Dépense, Revenu, Transfert (entre vos comptes), Tiers (avances et remboursements)
+- Tableau des dettes : suivi automatique des avances et remboursements avec vos proches
 - Import semi-automatique des dépenses Tricount via fichier CSV (avec aperçu, confirmation et ignore des doublons)
 - Synchronisation des données entre appareils via Supabase (actualisation à l'ouverture)
 
@@ -32,10 +34,14 @@ Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone
 - Importer un CSV représentatif : colonnes manquantes, montants négatifs, dates ambiguës, doublons → vérifier l'aperçu puis confirmer.
 - Sur Mac **et** iPhone : vérifier que la session est conservée après actualisation et que les messages d'erreur sont clairs.
 
+## Mise à jour d'une installation existante
+
+Re-exécutez `supabase/schema.sql` dans le **SQL Editor** de Supabase : le script ajoute les types « Transfert » et « Tiers » ainsi que les colonnes nécessaires.
+
 ## Notes de conception
 
 - Pas de Realtime : les données sont rechargées à l'ouverture, après connexion et après chaque modification.
-- Pas de transferts entre comptes dans cette version (à ajouter si besoin, avec un type dédié).
+- Les transferts entre comptes et les opérations « Tiers » ne comptent pas comme dépenses ou revenus, mais ils mettent à jour les soldes des comptes.
 - Partage multi-utilisateurs : évolution future (espaces de travail + membres) ; `user_id` reste simple pour l'instant.
 
 ## Import Tricount

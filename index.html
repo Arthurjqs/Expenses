@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expenses</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>Expenses</h1>
+    <button id="logout-btn" class="btn btn-ghost hidden" type="button">Déconnexion</button>
+  </header>
+  <main class="container">
+    <section id="auth-view">
+      <form id="auth-form" class="card">
+        <h2 id="auth-title">Connexion</h2>
+        <label for="auth-email">E-mail</label>
+        <input id="auth-email" type="email" required autocomplete="email">
+        <label for="auth-password">Mot de passe</label>
+        <input id="auth-password" type="password" required minlength="6" autocomplete="current-password">
+        <input id="auth-mode" type="hidden" value="login">
+        <button class="btn btn-primary" type="submit" id="auth-submit">Se connecter</button>
+        <button class="btn btn-ghost" type="button" id="auth-toggle">Créer un compte</button>
+        <p id="auth-status" class="status"></p>
+      </form>
+    </section>
+    <section id="main-view" class="hidden">
+      <nav id="tabs" class="tabs"></nav>
+      <p id="app-status" class="status"></p>
+      <div id="view-container"></div>
+    </section>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="csv.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

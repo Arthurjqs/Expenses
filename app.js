@@ -1,0 +1,653 @@
+(function () {
+  'use strict';
+
+  const config = window.APP_CONFIG;
+  const supabase = window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey);
+
+  const state = {
+    user: null,
+    accounts: [],
+    categories: [],
+    trips: [],
+    transactions: [],
+    tab: 'dashboard',
+    month: new Date().toISOString().slice(0, 7),
+    tripFilter: 'all',
+    editingTransactionId: null,
+    editingCategoryId: null,
+    editingAccountId: null,
+    importItems: [],
+    importSkipped: 0
+  };
+
+  const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
+  const MONTH_NAMES = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+
+  function $(selector) {
+    return document.querySelector(selector);
+  }
+
+  function fmt(value) {
+    return euros.format(Number(value) || 0);
+  }
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  function setAuthStatus(message, isError) {
+    const el = $('#auth-status');
+    el.textContent = message || '';
+    el.classList.toggle('error', Boolean(isError));
+  }
+
+  function setAppStatus(message, isError) {
+    const el = $('#app-status');
+    el.textContent = message || '';
+    el.classList.toggle('error', Boolean(isError));
+  }
+
+  function currentMonth() {
+    return new Date().toISOString().slice(0, 7);
+  }
+
+  function lastNMonths(n) {
+    const result = [];
+    const now = new Date();
+    for (let i = n - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      result.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+    }
+    return result;
+  }
+
+  function monthShort(month) {
+    return MONTH_NAMES[Number(month.split('-')[1]) - 1] || month;
+  }
+
+  function monthTransactions(month) {
+    return state.transactions.filter((t) => t.date && t.date.startsWith(month));
+  }
+
+  function totals(list) {
+    const acc = { expense: 0, income: 0 };
+    list.forEach((t) => {
+      if (t.kind === 'revenu') acc.income += Number(t.amount);
+      else acc.expense += Number(t.amount);
+    });
+    return acc;
+  }
+
+  function accountBalance(account) {
+    let balance = Number(account.initial_balance) || 0;
+    state.transactions.forEach((t) => {
+      if (t.account_id === account.id) {
+        balance += t.kind === 'revenu' ? Number(t.amount) : -Number(t.amount);
+      }
+    });
+    return balance;
+  }
+
+  function tripTotal(tripId) {
+    return state.transactions
+      .filter((t) => t.trip_id === tripId && t.kind === 'depense')
+      .reduce((sum, t) => sum + Number(t.amount), 0);
+  }
+
+  function categoryChip(t) {
+    const c = t.categories;
+    if (!c) return '<span class="muted">Sans catégorie</span>';
+    return '<span class="chip"><span class="dot" style="background:' + esc(c.color) + '"></span>' + esc(c.name) + '</span>';
+  }
+
+  function optionsHtml(items, selectedId, placeholder) {
+    let html = placeholder != null ? '<option value="">' + esc(placeholder) + '</option>' : '';
+    items.forEach((item) => {
+      html += '<option value="' + esc(item.id) + '"' + (item.id === selectedId ? ' selected' : '') + '>' + esc(item.name) + '</option>';
+    });
+    return html;
+  }
+
+  function categoryOptionsHtml(selectedId) {
+    const build = (list) => list.map((c) =>
+      '<option value="' + esc(c.id) + '"' + (c.id === selectedId ? ' selected' : '') + '>' + esc(c.name) + '</option>'
+    ).join('');
+    const depenses = state.categories.filter((c) => c.kind === 'depense');
+    const revenus = state.categories.filter((c) => c.kind === 'revenu');
+    let html = '<option value="">Sans catégorie</option>';
+    if (depenses.length) html += '<optgroup label="Dépenses">' + build(depenses) + '</optgroup>';
+    if (revenus.length) html += '<optgroup label="Revenus">' + build(revenus) + '</optgroup>';
+    return html;
+  }
+
+  function statCard(label, value, cssClass) {
+    return '<div class="stat"><div class="stat-label">' + esc(label) + '</div><div class="stat-value ' + (cssClass || '') + '">' + value + '</div></div>';
+  }
+
+  function monthlyChart() {
+    const data = lastNMonths(6).map((m) => Object.assign({ month: m }, totals(monthTransactions(m))));
+    const max = Math.max(1, ...data.map((d) => Math.max(d.expense, d.income)));
+    const W = 640;
+    const H = 220;
+    const padX = 20;
+    const padY = 24;
+    const groupW = (W - padX * 2) / data.length;
+    const barW = 18;
+    let bars = '';
+    data.forEach((d, i) => {
+      const x = padX + i * groupW + groupW / 2;
+      const hExpense = (d.expense / max) * (H - padY * 2);
+      const hIncome = (d.income / max) * (H - padY * 2);
+      bars += '<rect x="' + (x - barW - 2) + '" y="' + (H - padY - hExpense) + '" width="' + barW + '" height="' + hExpense + '" fill="#ff4d00"></rect>';
+      bars += '<rect x="' + (x + 2) + '" y="' + (H - padY - hIncome) + '" width="' + barW + '" height="' + hIncome + '" fill="#16324f"></rect>';
+      bars += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" class="chart-label">' + monthShort(d.month) + '</text>';
+    });
+    return '<div class="legend">' +
+      '<span><span class="swatch" style="background:#ff4d00"></span>Dépenses</span>' +
+      '<span><span class="swatch" style="background:#16324f"></span>Revenus</span>' +
+      '</div><svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img" aria-label="Dépenses et revenus des six derniers mois">' + bars + '</svg>';
+  }
+
+  function categoryBars(month) {
+    const list = monthTransactions(month).filter((t) => t.kind === 'depense');
+    const byCategory = new Map();
+    list.forEach((t) => {
+      const id = t.category_id || 'none';
+      const entry = byCategory.get(id) || {
+        name: t.categories ? t.categories.name : 'Sans catégorie',
+        color: t.categories ? t.categories.color : '#9a9a9a',
+        total: 0
+      };
+      entry.total += Number(t.amount);
+      byCategory.set(id, entry);
+    });
+    const rows = Array.from(byCategory.values()).sort((a, b) => b.total - a.total);
+    if (!rows.length) return '<p class="muted">Aucune dépense ce mois-ci.</p>';
+    const max = Math.max(1, ...rows.map((r) => r.total));
+    return rows.map((r) =>
+      '<div class="bar-row">' +
+        '<span class="bar-label"><span class="dot" style="background:' + esc(r.color) + '"></span>' + esc(r.name) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + ((r.total / max) * 100).toFixed(1) + '%;background:' + esc(r.color) + '"></span></span>' +
+        '<span class="bar-value">' + fmt(r.total) + '</span>' +
+      '</div>'
+    ).join('');
+  }
+
+  function transactionsTable(list) {
+    if (!list.length) return '<p class="muted">Aucune opération pour cette période.</p>';
+    const rows = list.map((t) => {
+      const sign = t.kind === 'depense' ? '−' : '+';
+      const cssClass = t.kind === 'depense' ? 'txt-depense' : 'txt-revenu';
+      return '<tr>' +
+        '<td>' + esc(t.date) + '</td>' +
+        '<td>' + esc(t.label || '—') + '</td>' +
+        '<td>' + categoryChip(t) + '</td>' +
+        '<td>' + esc(t.accounts ? t.accounts.name : '—') + '</td>' +
+        '<td>' + esc(t.trips ? t.trips.name : '—') + '</td>' +
+        '<td class="amount-cell ' + cssClass + '">' + sign + fmt(t.amount) + '</td>' +
+        '<td>' +
+          '<button class="btn btn-small" data-action="edit-transaction" data-id="' + esc(t.id) + '">Modifier</button>' +
+          '<button class="btn btn-danger" data-action="delete-transaction" data-id="' + esc(t.id) + '">Suppr.</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+    return '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Compte</th><th>Voyage</th><th>Montant</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+
+  function transactionFormHtml() {
+    const editing = state.transactions.find((t) => t.id === state.editingTransactionId);
+    const today = new Date().toISOString().slice(0, 10);
+    const value = (key, fallback) => (editing && editing[key] != null ? editing[key] : fallback);
+    const kind = value('kind', 'depense');
+    return '<div class="card"><h3>' + (editing ? 'Modifier l\'opération' : 'Ajouter une opération') + '</h3>' +
+      '<form id="transaction-form"><div class="form-grid">' +
+        '<div><label for="t-kind">Type</label><select id="t-kind" name="kind">' +
+          '<option value="depense"' + (kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
+          '<option value="revenu"' + (kind === 'revenu' ? ' selected' : '') + '>Revenu</option>' +
+        '</select></div>' +
+        '<div><label for="t-amount">Montant (€)</label><input id="t-amount" name="amount" type="number" step="0.01" min="0" required value="' + esc(value('amount', '')) + '"></div>' +
+        '<div><label for="t-label">Libellé</label><input id="t-label" name="label" type="text" value="' + esc(value('label', '')) + '"></div>' +
+        '<div><label for="t-date">Date</label><input id="t-date" name="date" type="date" required value="' + esc(value('date', today)) + '"></div>' +
+        '<div><label for="t-account">Compte</label><select id="t-account" name="account_id">' + optionsHtml(state.accounts, editing ? editing.account_id : '', 'Aucun compte') + '</select></div>' +
+        '<div><label for="t-category">Catégorie</label><select id="t-category" name="category_id">' + categoryOptionsHtml(editing ? editing.category_id : '') + '</select></div>' +
+        '<div><label for="t-trip">Voyage</label><select id="t-trip" name="trip_id">' + optionsHtml(state.trips, editing ? editing.trip_id : '', 'Aucun voyage') + '</select></div>' +
+      '</div>' +
+      '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
+      (editing ? '<button class="btn btn-ghost" type="button" data-action="cancel-transaction-edit">Annuler</button>' : '') +
+      '</form></div>';
+  }
+
+  function viewDashboard() {
+    const month = currentMonth();
+    const t = totals(monthTransactions(month));
+    const balance = t.income - t.expense;
+    const recent = state.transactions.slice(0, 5);
+    return '<div class="cards-row">' +
+        statCard('Dépenses ' + monthShort(month), fmt(t.expense), 'txt-depense') +
+        statCard('Revenus ' + monthShort(month), fmt(t.income), 'txt-revenu') +
+        statCard('Solde du mois', fmt(balance)) +
+      '</div>' +
+      '<div class="card"><h3>6 derniers mois</h3>' + monthlyChart() + '</div>' +
+      '<div class="card"><h3>Répartition par catégorie (' + monthShort(month) + ')</h3>' + categoryBars(month) + '</div>' +
+      '<div class="card"><h3>Opérations récentes</h3>' + transactionsTable(recent) + '</div>';
+  }
+
+  function viewMonth() {
+    let list = monthTransactions(state.month);
+    if (state.tripFilter !== 'all') list = list.filter((t) => t.trip_id === state.tripFilter);
+    const t = totals(list);
+    return '<div class="card"><div class="form-grid">' +
+        '<div><label for="month-picker">Mois</label><input id="month-picker" type="month" value="' + esc(state.month) + '"></div>' +
+        '<div><label for="trip-filter">Voyage</label><select id="trip-filter">' +
+          '<option value="all">Tous les voyages</option>' +
+          state.trips.map((trip) => '<option value="' + esc(trip.id) + '"' + (trip.id === state.tripFilter ? ' selected' : '') + '>' + esc(trip.name) + '</option>').join('') +
+        '</select></div>' +
+      '</div></div>' +
+      '<div class="cards-row">' +
+        statCard('Dépenses', fmt(t.expense), 'txt-depense') +
+        statCard('Revenus', fmt(t.income), 'txt-revenu') +
+        statCard('Solde', fmt(t.income - t.expense)) +
+      '</div>' +
+      transactionFormHtml() +
+      '<div class="card"><h3>Opérations du mois</h3>' + transactionsTable(list) + '</div>';
+  }
+
+  function viewCategories() {
+    const editing = state.categories.find((c) => c.id === state.editingCategoryId);
+    const rows = state.categories.map((c) =>
+      '<tr><td><span class="dot" style="background:' + esc(c.color) + '"></span></td>' +
+      '<td>' + esc(c.name) + '</td><td>' + (c.kind === 'revenu' ? 'Revenu' : 'Dépense') + '</td>' +
+      '<td><button class="btn btn-small" data-action="edit-category" data-id="' + esc(c.id) + '">Modifier</button>' +
+      '<button class="btn btn-danger" data-action="delete-category" data-id="' + esc(c.id) + '">Suppr.</button></td></tr>'
+    ).join('');
+    const list = state.categories.length
+      ? '<div class="table-wrap"><table><thead><tr><th></th><th>Nom</th><th>Type</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      : '<p class="muted">Aucune catégorie pour le moment.</p>';
+    return '<div class="card"><h3>Catégories</h3>' + list + '</div>' +
+      '<div class="card"><h3>' + (editing ? 'Modifier la catégorie' : 'Nouvelle catégorie') + '</h3>' +
+      '<form id="category-form"><div class="form-grid">' +
+        '<div><label for="c-name">Nom</label><input id="c-name" name="name" type="text" required value="' + esc(editing ? editing.name : '') + '"></div>' +
+        '<div><label for="c-kind">Type</label><select id="c-kind" name="kind">' +
+          '<option value="depense"' + (!editing || editing.kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
+          '<option value="revenu"' + (editing && editing.kind === 'revenu' ? ' selected' : '') + '>Revenu</option>' +
+        '</select></div>' +
+        '<div><label for="c-color">Couleur</label><input id="c-color" name="color" type="color" value="' + esc(editing ? editing.color : '#ff4d00') + '"></div>' +
+      '</div>' +
+      '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
+      (editing ? '<button class="btn btn-ghost" type="button" data-action="cancel-category-edit">Annuler</button>' : '') +
+      '</form></div>';
+  }
+
+  function viewAccounts() {
+    const editing = state.accounts.find((a) => a.id === state.editingAccountId);
+    const rows = state.accounts.map((a) =>
+      '<tr><td>' + esc(a.name) + '</td><td>' + (a.kind === 'epargne' ? 'Épargne' : 'Courant') + '</td>' +
+      '<td class="amount-cell">' + fmt(accountBalance(a)) + '</td>' +
+      '<td><button class="btn btn-small" data-action="edit-account" data-id="' + esc(a.id) + '">Modifier</button>' +
+      '<button class="btn btn-danger" data-action="delete-account" data-id="' + esc(a.id) + '">Suppr.</button></td></tr>'
+    ).join('');
+    const list = state.accounts.length
+      ? '<div class="table-wrap"><table><thead><tr><th>Nom</th><th>Type</th><th>Solde</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      : '<p class="muted">Aucun compte pour le moment.</p>';
+    return '<div class="card"><h3>Comptes</h3>' + list + '</div>' +
+      '<div class="card"><h3>' + (editing ? 'Modifier le compte' : 'Nouveau compte') + '</h3>' +
+      '<form id="account-form"><div class="form-grid">' +
+        '<div><label for="a-name">Nom</label><input id="a-name" name="name" type="text" required value="' + esc(editing ? editing.name : '') + '"></div>' +
+        '<div><label for="a-kind">Type</label><select id="a-kind" name="kind">' +
+          '<option value="courant"' + (!editing || editing.kind === 'courant' ? ' selected' : '') + '>Courant</option>' +
+          '<option value="epargne"' + (editing && editing.kind === 'epargne' ? ' selected' : '') + '>Épargne</option>' +
+        '</select></div>' +
+        '<div><label for="a-balance">Solde de départ (€)</label><input id="a-balance" name="initial_balance" type="number" step="0.01" value="' + esc(editing ? editing.initial_balance : '0') + '"></div>' +
+      '</div>' +
+      '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
+      (editing ? '<button class="btn btn-ghost" type="button" data-action="cancel-account-edit">Annuler</button>' : '') +
+      '</form></div>';
+  }
+
+  function viewTrips() {
+    const rows = state.trips.map((trip) =>
+      '<tr><td>' + esc(trip.name) + '</td><td class="amount-cell txt-depense">' + fmt(tripTotal(trip.id)) + '</td>' +
+      '<td><button class="btn btn-small" data-action="filter-trip" data-id="' + esc(trip.id) + '">Voir les dépenses</button>' +
+      '<button class="btn btn-danger" data-action="delete-trip" data-id="' + esc(trip.id) + '">Suppr.</button></td></tr>'
+    ).join('');
+    const list = state.trips.length
+      ? '<div class="table-wrap"><table><thead><tr><th>Voyage</th><th>Total dépenses</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      : '<p class="muted">Aucun voyage pour le moment.</p>';
+    return '<div class="card"><h3>Voyages / vacances</h3>' + list + '<p class="muted">Les dépenses isolées par voyage permettent de comparer leur coût.</p></div>' +
+      '<div class="card"><h3>Nouveau voyage</h3><form id="trip-form">' +
+      '<label for="v-name">Nom</label><input id="v-name" name="name" type="text" required>' +
+      '<button class="btn btn-primary" type="submit">Ajouter</button></form></div>';
+  }
+
+  function viewImport() {
+    const items = state.importItems;
+    const preview = items.length
+      ? '<h3>Aperçu (' + items.length + ' ligne(s) détectée(s))</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Montant</th></tr></thead><tbody>' +
+        items.slice(0, 8).map((it) => '<tr><td>' + esc(it.date) + '</td><td>' + esc(it.label || '—') + '</td><td>' + esc(it.category || '—') + '</td><td class="amount-cell">' + fmt(it.amount) + '</td></tr>').join('') +
+        '</tbody></table></div>'
+      : '';
+    return '<div class="card"><h3>Importer des dépenses Tricount</h3>' +
+      '<p>Exportez d\'abord vos dépenses Tricount en CSV (par exemple avec <a href="https://tricount-exporter.pages.dev/" target="_blank" rel="noopener">tricount-exporter</a>), puis sélectionnez le fichier ici.</p>' +
+      '<p class="muted">Colonnes reconnues : date, libellé/description, montant, catégorie. Les formats de date JJ/MM/AAAA et AAAA-MM-JJ sont acceptés.</p>' +
+      '<form id="import-form">' +
+      '<label for="import-file">Fichier CSV</label><input id="import-file" type="file" accept=".csv,text/csv">' +
+      (items.length ? '<div class="form-grid">' +
+        '<div><label for="i-account">Compte par défaut</label><select id="i-account" name="account_id">' + optionsHtml(state.accounts, '', 'Aucun compte') + '</select></div>' +
+        '<div><label for="i-category">Catégorie par défaut</label><select id="i-category" name="category_id">' + categoryOptionsHtml('') + '</select></div>' +
+        '<div><label for="i-trip">Voyage par défaut</label><select id="i-trip" name="trip_id">' + optionsHtml(state.trips, '', 'Aucun voyage') + '</select></div>' +
+      '</div>' +
+      '<button class="btn btn-primary" type="submit">Importer ' + items.length + ' dépense(s)</button>' : '') +
+      '</form></div>' +
+      (items.length ? '<div class="card">' + preview + (state.importSkipped ? '<p class="muted">' + state.importSkipped + ' ligne(s) ignorée(s) (date ou montant invalide).</p>' : '') + '</div>' : '');
+  }
+
+  function render() {
+    const tabs = [
+      ['dashboard', 'Tableau de bord'],
+      ['mois', 'Mois'],
+      ['categories', 'Catégories'],
+      ['comptes', 'Comptes'],
+      ['voyages', 'Voyages'],
+      ['importer', 'Importer']
+    ];
+    $('#tabs').innerHTML = tabs.map(([id, label]) =>
+      '<button class="tab' + (state.tab === id ? ' active' : '') + '" data-tab="' + id + '">' + label + '</button>'
+    ).join('') + '<button class="tab push-right" data-action="refresh">Actualiser</button>';
+    const container = $('#view-container');
+    if (state.tab === 'dashboard') container.innerHTML = viewDashboard();
+    else if (state.tab === 'mois') container.innerHTML = viewMonth();
+    else if (state.tab === 'categories') container.innerHTML = viewCategories();
+    else if (state.tab === 'comptes') container.innerHTML = viewAccounts();
+    else if (state.tab === 'voyages') container.innerHTML = viewTrips();
+    else container.innerHTML = viewImport();
+  }
+
+  async function loadData() {
+    if (!state.user) return;
+    setAppStatus('Chargement…');
+    const [accounts, categories, trips, transactions] = await Promise.all([
+      supabase.from('accounts').select('*').order('created_at'),
+      supabase.from('categories').select('*').order('created_at'),
+      supabase.from('trips').select('*').order('created_at'),
+      supabase.from('transactions').select('*, accounts(name), categories(name, color), trips(name)').order('date', { ascending: false })
+    ]);
+    const error = accounts.error || categories.error || trips.error || transactions.error;
+    if (error) {
+      setAppStatus(error.message, true);
+      return;
+    }
+    state.accounts = accounts.data || [];
+    state.categories = categories.data || [];
+    state.trips = trips.data || [];
+    state.transactions = transactions.data || [];
+    setAppStatus('');
+    render();
+  }
+
+  function enterApp(user) {
+    state.user = user;
+    $('#auth-view').classList.add('hidden');
+    $('#main-view').classList.remove('hidden');
+    $('#logout-btn').classList.remove('hidden');
+    loadData();
+  }
+
+  function exitApp() {
+    state.user = null;
+    state.accounts = [];
+    state.categories = [];
+    state.trips = [];
+    state.transactions = [];
+    state.importItems = [];
+    state.importSkipped = 0;
+    $('#main-view').classList.add('hidden');
+    $('#auth-view').classList.remove('hidden');
+    $('#logout-btn').classList.add('hidden');
+  }
+
+  function bindAuth() {
+    $('#auth-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const email = $('#auth-email').value.trim();
+      const password = $('#auth-password').value;
+      const mode = $('#auth-mode').value;
+      setAuthStatus('');
+      if (mode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({ email: email, password: password });
+        if (error) return setAuthStatus(error.message, true);
+        if (!data.session) setAuthStatus('Compte créé. Vérifiez votre e-mail pour confirmer votre inscription, puis connectez-vous.');
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: email, password: password });
+        if (error) setAuthStatus(error.message, true);
+      }
+    });
+    $('#auth-toggle').addEventListener('click', () => {
+      const modeInput = $('#auth-mode');
+      const signup = modeInput.value === 'login';
+      modeInput.value = signup ? 'signup' : 'login';
+      $('#auth-title').textContent = signup ? 'Créer un compte' : 'Connexion';
+      $('#auth-submit').textContent = signup ? 'Créer le compte' : 'Se connecter';
+      $('#auth-toggle').textContent = signup ? 'J\'ai déjà un compte' : 'Créer un compte';
+      setAuthStatus('');
+    });
+  }
+
+  function bindTabs() {
+    $('#tabs').addEventListener('click', (event) => {
+      const tabBtn = event.target.closest('[data-tab]');
+      if (tabBtn) {
+        state.tab = tabBtn.dataset.tab;
+        render();
+        return;
+      }
+      if (event.target.closest('[data-action="refresh"]')) loadData();
+    });
+  }
+
+  async function saveTransaction(form) {
+    const fd = new FormData(form);
+    const payload = {
+      user_id: state.user.id,
+      kind: fd.get('kind'),
+      amount: Math.abs(Number(fd.get('amount'))),
+      label: String(fd.get('label') || '').trim(),
+      date: fd.get('date'),
+      account_id: fd.get('account_id') || null,
+      category_id: fd.get('category_id') || null,
+      trip_id: fd.get('trip_id') || null
+    };
+    if (!payload.amount || !payload.date) return setAppStatus('Le montant et la date sont obligatoires.', true);
+    const result = state.editingTransactionId
+      ? await supabase.from('transactions').update(payload).eq('id', state.editingTransactionId)
+      : await supabase.from('transactions').insert(payload);
+    if (result.error) return setAppStatus(result.error.message, true);
+    state.editingTransactionId = null;
+    await loadData();
+  }
+
+  async function saveCategory(form) {
+    const fd = new FormData(form);
+    const payload = {
+      user_id: state.user.id,
+      name: String(fd.get('name') || '').trim(),
+      kind: fd.get('kind'),
+      color: fd.get('color')
+    };
+    if (!payload.name) return setAppStatus('Le nom de la catégorie est obligatoire.', true);
+    const result = state.editingCategoryId
+      ? await supabase.from('categories').update(payload).eq('id', state.editingCategoryId)
+      : await supabase.from('categories').insert(payload);
+    if (result.error) return setAppStatus(result.error.message, true);
+    state.editingCategoryId = null;
+    await loadData();
+  }
+
+  async function saveAccount(form) {
+    const fd = new FormData(form);
+    const payload = {
+      user_id: state.user.id,
+      name: String(fd.get('name') || '').trim(),
+      kind: fd.get('kind'),
+      initial_balance: Number(fd.get('initial_balance')) || 0
+    };
+    if (!payload.name) return setAppStatus('Le nom du compte est obligatoire.', true);
+    const result = state.editingAccountId
+      ? await supabase.from('accounts').update(payload).eq('id', state.editingAccountId)
+      : await supabase.from('accounts').insert(payload);
+    if (result.error) return setAppStatus(result.error.message, true);
+    state.editingAccountId = null;
+    await loadData();
+  }
+
+  async function importTransactions(form) {
+    const fd = new FormData(form);
+    const accountId = fd.get('account_id') || null;
+    const categoryId = fd.get('category_id') || null;
+    const tripId = fd.get('trip_id') || null;
+    const rows = state.importItems.map((it) => {
+      let catId = categoryId;
+      if (!catId && it.category) {
+        const match = state.categories.find((c) => c.kind === 'depense' && c.name.toLowerCase() === it.category.toLowerCase());
+        if (match) catId = match.id;
+      }
+      return {
+        user_id: state.user.id,
+        kind: 'depense',
+        amount: it.amount,
+        label: it.label || it.category || 'Import Tricount',
+        date: it.date,
+        account_id: accountId,
+        category_id: catId,
+        trip_id: tripId
+      };
+    });
+    if (!rows.length) return setAppStatus('Aucune ligne à importer.', true);
+    setAppStatus('Import en cours…');
+    for (let i = 0; i < rows.length; i += 200) {
+      const { error } = await supabase.from('transactions').insert(rows.slice(i, i + 200));
+      if (error) return setAppStatus(error.message, true);
+    }
+    state.importItems = [];
+    state.importSkipped = 0;
+    state.tab = 'mois';
+    await loadData();
+    setAppStatus(rows.length + ' dépense(s) importée(s).');
+  }
+
+  function bindView() {
+    const container = $('#view-container');
+
+    container.addEventListener('click', async (event) => {
+      const btn = event.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      if (action === 'edit-transaction') {
+        state.editingTransactionId = id;
+        render();
+      } else if (action === 'cancel-transaction-edit') {
+        state.editingTransactionId = null;
+        render();
+      } else if (action === 'delete-transaction') {
+        if (!confirm('Supprimer cette opération ?')) return;
+        const { error } = await supabase.from('transactions').delete().eq('id', id);
+        if (error) return setAppStatus(error.message, true);
+        await loadData();
+      } else if (action === 'edit-category') {
+        state.editingCategoryId = id;
+        render();
+      } else if (action === 'cancel-category-edit') {
+        state.editingCategoryId = null;
+        render();
+      } else if (action === 'delete-category') {
+        if (!confirm('Supprimer cette catégorie ? Les opérations existantes seront conservées sans catégorie.')) return;
+        const { error } = await supabase.from('categories').delete().eq('id', id);
+        if (error) return setAppStatus(error.message, true);
+        await loadData();
+      } else if (action === 'edit-account') {
+        state.editingAccountId = id;
+        render();
+      } else if (action === 'cancel-account-edit') {
+        state.editingAccountId = null;
+        render();
+      } else if (action === 'delete-account') {
+        if (!confirm('Supprimer ce compte ? Les opérations existantes seront conservées sans compte.')) return;
+        const { error } = await supabase.from('accounts').delete().eq('id', id);
+        if (error) return setAppStatus(error.message, true);
+        await loadData();
+      } else if (action === 'delete-trip') {
+        if (!confirm('Supprimer ce voyage ? Les dépenses existantes seront conservées sans voyage.')) return;
+        const { error } = await supabase.from('trips').delete().eq('id', id);
+        if (error) return setAppStatus(error.message, true);
+        await loadData();
+      } else if (action === 'filter-trip') {
+        state.tripFilter = id;
+        state.tab = 'mois';
+        render();
+      }
+    });
+
+    container.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = event.target;
+      if (form.id === 'transaction-form') await saveTransaction(form);
+      else if (form.id === 'category-form') await saveCategory(form);
+      else if (form.id === 'account-form') await saveAccount(form);
+      else if (form.id === 'trip-form') {
+        const name = String(new FormData(form).get('name') || '').trim();
+        if (!name) return;
+        const { error } = await supabase.from('trips').insert({ user_id: state.user.id, name: name });
+        if (error) return setAppStatus(error.message, true);
+        await loadData();
+      } else if (form.id === 'import-form') {
+        await importTransactions(form);
+      }
+    });
+
+    container.addEventListener('change', (event) => {
+      const target = event.target;
+      if (target.id === 'month-picker') {
+        state.month = target.value;
+        render();
+      } else if (target.id === 'trip-filter') {
+        state.tripFilter = target.value;
+        render();
+      } else if (target.id === 'import-file') {
+        const file = target.files && target.files[0];
+        if (!file) return;
+        file.text().then((text) => {
+          const result = window.ExpenseCSV.parse(text);
+          state.importItems = result.items;
+          state.importSkipped = result.skipped;
+          render();
+        }).catch((error) => setAppStatus('Lecture du fichier impossible : ' + error.message, true));
+      }
+    });
+  }
+
+  function init() {
+    if (!window.supabase) {
+      setAuthStatus('Impossible de charger la connexion Supabase. Vérifiez votre connexion internet.', true);
+      return;
+    }
+    bindAuth();
+    bindTabs();
+    bindView();
+    $('#logout-btn').addEventListener('click', () => supabase.auth.signOut());
+    supabase.auth.onAuthStateChange((_event, session) => {
+      if (session && session.user) enterApp(session.user);
+      else exitApp();
+    });
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session && data.session.user) enterApp(data.session.user);
+      else exitApp();
+    });
+    window.addEventListener('focus', () => {
+      if (state.user) loadData();
+    });
+  }
+
+  init();
+})();

@@ -9,27 +9,41 @@ Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone
 - Catégories modifiables avec couleurs (dépenses et revenus)
 - Comptes courant et épargne avec solde calculé
 - Dépenses isolées par voyage / vacances
-- Import semi-automatique des dépenses Tricount via fichier CSV
-- Synchronisation des données entre appareils via Supabase
+- Import semi-automatique des dépenses Tricount via fichier CSV (avec aperçu, confirmation et ignore des doublons)
+- Synchronisation des données entre appareils via Supabase (actualisation à l'ouverture)
 
-## Configuration Supabase (une seule fois)
+## Checklist de configuration (dans l'ordre)
 
-1. Créez un projet gratuit sur [supabase.com](https://supabase.com).
-2. Renseignez l'URL du projet et la clé **publishable** dans `config.js` (cette clé est publique par conception ; les données sont protégées par les règles de sécurité RLS du schéma).
-3. Dans le dashboard du projet Supabase, ouvrez **SQL Editor**, collez le contenu de `supabase/schema.sql` et cliquez sur **Run**.
-4. Dans l'application, créez un compte avec votre e-mail (confirmez-le si Supabase vous le demande), puis connectez-vous.
+1. **Créer le projet Supabase** sur [supabase.com](https://supabase.com).
+2. **Exécuter le schéma** : dans le dashboard du projet, **SQL Editor** → coller le contenu de `supabase/schema.sql` → **Run**. Le script est ré-exécutable (il recrée les policies).
+3. **Configurer l'authentification Supabase** : **Authentication → Sign In / Providers** → e-mail activé, confirmation e-mail activée (défaut). Puis **Authentication → URL Configuration** :
+   - **Site URL** : `https://arthurjqs.github.io/Expenses/`
+   - **Redirect URLs** : ajouter `https://arthurjqs.github.io/Expenses/` (ainsi que `http://localhost:8000` si vous testez en local).
+4. **Vérifier `config.js`** : l'URL du projet et la clé **publishable** y sont déjà renseignées (clé publique par conception ; ne jamais y mettre de clé `service_role` ou `sb_secret_…`).
+5. **Fusionner la pull request** dans `main`.
+6. **Activer GitHub Pages** : dans le dépôt → **Settings → Pages → Build and deployment → Deploy from a branch → Branch : `main` /(root) → Save**.
+7. **Ouvrir l'application** : `https://arthurjqs.github.io/Expenses/`.
 
-## Mise en ligne (GitHub Pages)
+## Test de bout en bout avant usage
 
-1. Fusionnez la pull request dans `main`.
-2. Sur GitHub, dans le dépôt : **Settings → Pages → Build and deployment → Deploy from a branch → Branch : `main` /(root) → Save**.
-3. L'application est alors accessible sur `https://<votre-pseudo>.github.io/Expenses/`.
+- Créer un compte, cliquer le lien de confirmation e-mail, se connecter puis se déconnecter.
+- Créer, modifier et supprimer : un compte, une catégorie, un voyage, une opération.
+- Créer un **second compte** : il ne doit voir aucune donnée du premier.
+- Importer un CSV représentatif : colonnes manquantes, montants négatifs, dates ambiguës, doublons → vérifier l'aperçu puis confirmer.
+- Sur Mac **et** iPhone : vérifier que la session est conservée après actualisation et que les messages d'erreur sont clairs.
+
+## Notes de conception
+
+- Pas de Realtime : les données sont rechargées à l'ouverture, après connexion et après chaque modification.
+- Pas de transferts entre comptes dans cette version (à ajouter si besoin, avec un type dédié).
+- Partage multi-utilisateurs : évolution future (espaces de travail + membres) ; `user_id` reste simple pour l'instant.
 
 ## Import Tricount
 
-Tricount ne propose plus d'export CSV officiel. Utilisez un outil tiers comme [tricount-exporter](https://tricount-exporter.pages.dev/) pour produire un CSV, puis importez-le dans l'onglet **Importer** de l'application.
+Tricount ne propose plus d'export CSV officiel. Utilisez un outil tiers comme [tricount-exporter](https://tricount-exporter.pages.dev/) pour produire un CSV traité **localement** dans l'application (aperçu avant écriture). Ne transmettez aucun jeton Supabase à un service tiers.
 
 ## Développement
 
 - HTML / CSS / JavaScript sans framework, graphiques SVG maison.
-- Test du parseur CSV : `node tests/csv.test.js`.
+- **CI GitHub Actions** : vérification de la syntaxe JavaScript et tests du parseur CSV à chaque push et pull request (aucun secret).
+- En local : `node tests/csv.test.js`.

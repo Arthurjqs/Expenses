@@ -43,17 +43,64 @@ alter table public.categories enable row level security;
 alter table public.trips enable row level security;
 alter table public.transactions enable row level security;
 
-create policy "accounts_own" on public.accounts for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+revoke all on public.accounts, public.categories, public.trips, public.transactions from anon;
 
-create policy "categories_own" on public.categories for all to authenticated
-  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+drop policy if exists "accounts_own" on public.accounts;
+drop policy if exists "accounts_select" on public.accounts;
+drop policy if exists "accounts_insert" on public.accounts;
+drop policy if exists "accounts_update" on public.accounts;
+drop policy if exists "accounts_delete" on public.accounts;
+drop policy if exists "categories_own" on public.categories;
+drop policy if exists "categories_select" on public.categories;
+drop policy if exists "categories_insert" on public.categories;
+drop policy if exists "categories_update" on public.categories;
+drop policy if exists "categories_delete" on public.categories;
+drop policy if exists "trips_own" on public.trips;
+drop policy if exists "trips_select" on public.trips;
+drop policy if exists "trips_insert" on public.trips;
+drop policy if exists "trips_update" on public.trips;
+drop policy if exists "trips_delete" on public.trips;
+drop policy if exists "transactions_own" on public.transactions;
+drop policy if exists "transactions_select" on public.transactions;
+drop policy if exists "transactions_insert" on public.transactions;
+drop policy if exists "transactions_update" on public.transactions;
+drop policy if exists "transactions_delete" on public.transactions;
 
-create policy "trips_own" on public.trips for all to authenticated
+create policy "accounts_select" on public.accounts for select to authenticated
+  using (auth.uid() = user_id);
+create policy "accounts_insert" on public.accounts for insert to authenticated
+  with check (auth.uid() = user_id);
+create policy "accounts_update" on public.accounts for update to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "accounts_delete" on public.accounts for delete to authenticated
+  using (auth.uid() = user_id);
 
-create policy "transactions_own" on public.transactions for all to authenticated
+create policy "categories_select" on public.categories for select to authenticated
+  using (auth.uid() = user_id);
+create policy "categories_insert" on public.categories for insert to authenticated
+  with check (auth.uid() = user_id);
+create policy "categories_update" on public.categories for update to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "categories_delete" on public.categories for delete to authenticated
+  using (auth.uid() = user_id);
+
+create policy "trips_select" on public.trips for select to authenticated
+  using (auth.uid() = user_id);
+create policy "trips_insert" on public.trips for insert to authenticated
+  with check (auth.uid() = user_id);
+create policy "trips_update" on public.trips for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "trips_delete" on public.trips for delete to authenticated
+  using (auth.uid() = user_id);
+
+create policy "transactions_select" on public.transactions for select to authenticated
+  using (auth.uid() = user_id);
+create policy "transactions_insert" on public.transactions for insert to authenticated
+  with check (auth.uid() = user_id);
+create policy "transactions_update" on public.transactions for update to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "transactions_delete" on public.transactions for delete to authenticated
+  using (auth.uid() = user_id);
 
 grant select, insert, update, delete on public.accounts to authenticated;
 grant select, insert, update, delete on public.categories to authenticated;

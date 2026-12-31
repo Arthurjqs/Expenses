@@ -506,13 +506,27 @@
     const accountId = fd.get('account_id') || null;
     const categoryId = fd.get('category_id') || null;
     const tripId = fd.get('trip_id') || null;
-    const rows = state.importItems.map((it) => {
+    const existing = new Set(
+      state.transactions
+        .filter((t) => t.kind === 'depense')
+        .map((t) => t.date + '|' + t.label + '|' + Number(t.amount))
+    );
+    const seen = new Set();
+    let duplicates = 0;
+    const rows = [];
+    state.importItems.forEach((it) => {
+      const key = it.date + '|' + it.label + '|' + it.amount;
+      if (existing.has(key) || seen.has(key)) {
+        duplicates++;
+        return;
+      }
+      seen.add(key);
       let catId = categoryId;
       if (!catId && it.category) {
         const match = state.categories.find((c) => c.kind === 'depense' && c.name.toLowerCase() === it.category.toLowerCase());
         if (match) catId = match.id;
       }
-      return {
+      rows.push({
         user_id: state.user.id,
         kind: 'depense',
         amount: it.amount,
@@ -521,9 +535,11 @@
         account_id: accountId,
         category_id: catId,
         trip_id: tripId
-      };
+      });
     });
-    if (!rows.length) return setAppStatus('Aucune ligne à importer.', true);
+    if (!rows.length) {
+      return setAppStatus(duplicates ? 'Toutes les lignes sont déjà présentes (doublons ignorés).' : 'Aucune ligne à importer.', true);
+    }
     setAppStatus('Import en cours…');
     for (let i = 0; i < rows.length; i += 200) {
       const { error } = await supabase.from('transactions').insert(rows.slice(i, i + 200));
@@ -533,7 +549,7 @@
     state.importSkipped = 0;
     state.tab = 'mois';
     await loadData();
-    setAppStatus(rows.length + ' dépense(s) importée(s).');
+    setAppStatus(rows.length + ' dépense(s) importée(s).' + (duplicates ? ' ' + duplicates + ' doublon(s) ignoré(s).' : ''));
   }
 
   function bindView() {

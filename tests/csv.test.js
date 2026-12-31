@@ -20,7 +20,8 @@ assert.deepStrictEqual(result.items[0], {
   date: '2026-01-05',
   label: 'Courses siêu marché',
   amount: 42.5,
-  category: 'Alimentation'
+  category: 'Alimentation',
+  categories: ['Alimentation']
 });
 assert.strictEqual(result.items[1].date, '2026-01-07');
 assert.strictEqual(result.items[1].amount, 18.9);
@@ -38,5 +39,11 @@ assert.strictEqual(CSV.parseAmount('1 234,56 €'), 1234.56);
 assert.strictEqual(CSV.parseAmount('1,234.56'), 1234.56);
 assert.strictEqual(CSV.parseAmount('-12,30'), 12.3);
 assert.strictEqual(CSV.parseAmount(''), null);
+
+const multiCsv = 'date;label;amount;categories\n10/09/2026;Fast-food;12,50;Restaurants|Extra\n';
+const multiResult = CSV.parse(multiCsv);
+assert.strictEqual(multiResult.items.length, 1);
+assert.deepStrictEqual(multiResult.items[0].categories, ['Restaurants', 'Extra']);
+assert.strictEqual(multiResult.items[0].category, 'Restaurants');
 
 console.log('Tous les tests du parseur CSV passent.');

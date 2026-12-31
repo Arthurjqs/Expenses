@@ -103,10 +103,19 @@
       .reduce((sum, t) => sum + Number(t.amount), 0);
   }
 
+  function categoryIdsOf(t) {
+    return (t.category_ids || '').split(',').map((s) => s.trim()).filter((s) => s !== '');
+  }
+
   function categoryChip(t) {
-    const c = t.categories;
-    if (!c) return '<span class="muted">Sans catégorie</span>';
-    return '<span class="chip"><span class="dot" style="background:' + esc(c.color) + '"></span>' + esc(c.name) + '</span>';
+    const ids = categoryIdsOf(t);
+    if (!ids.length) return '<span class="muted">Sans catégorie</span>';
+    const chips = ids.map((id) => {
+      const c = state.categories.find((x) => x.id === id);
+      if (!c) return '';
+      return '<span class="chip"><span class="dot" style="background:' + esc(c.color) + '"></span>' + esc(c.name) + '</span>';
+    }).filter((s) => s !== '');
+    return chips.length ? chips.join(' ') : '<span class="muted">Sans catégorie</span>';
   }
 
   function optionsHtml(items, selectedId, placeholder) {
@@ -161,14 +170,18 @@
     const list = monthTransactions(month).filter((t) => t.kind === 'depense');
     const byCategory = new Map();
     list.forEach((t) => {
-      const id = t.category_id || 'none';
-      const entry = byCategory.get(id) || {
-        name: t.categories ? t.categories.name : 'Sans catégorie',
-        color: t.categories ? t.categories.color : '#9a9a9a',
-        total: 0
-      };
-      entry.total += Number(t.amount);
-      byCategory.set(id, entry);
+      const ids = categoryIdsOf(t);
+      const targets = ids.length ? ids : ['none'];
+      targets.forEach((id) => {
+        const c = id === 'none' ? null : state.categories.find((x) => x.id === id);
+        const entry = byCategory.get(id) || {
+          name: c ? c.name : 'Sans catégorie',
+          color: c ? c.color : '#9a9a9a',
+          total: 0
+        };
+        entry.total += Number(t.amount);
+        byCategory.set(id, entry);
+      });
     });
     const rows = Array.from(byCategory.values()).sort((a, b) => b.total - a.total);
     if (!rows.length) return '<p class="muted">Aucune dépense ce mois-ci.</p>';
@@ -227,6 +240,14 @@
     return '<div class="table-wrap"><table><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Compte</th><th>Voyage</th><th>Montant</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
   }
 
+  function categoryCheckboxesHtml(editing) {
+    const selected = editing ? categoryIdsOf(editing) : [];
+    if (!state.categories.length) return '<p class="muted">Créez d\'abord des catégories dans l\'onglet Catégories.</p>';
+    return state.categories.map((c) =>
+      '<label class="category-check"><input type="checkbox" name="category_ids" value="' + esc(c.id) + '"' + (selected.indexOf(c.id) !== -1 ? ' checked' : '') + '> <span class="dot" style="background:' + esc(c.color) + '"></span> ' + esc(c.name) + '</label>'
+    ).join('');
+  }
+
   function transactionFormHtml() {
     const editing = state.transactions.find((t) => t.id === state.editingTransactionId);
     const today = new Date().toISOString().slice(0, 10);
@@ -250,7 +271,7 @@
           '<option value="avance"' + (sens === 'avance' ? ' selected' : '') + '>Avance (vous payez)</option>' +
           '<option value="remboursement"' + (sens === 'remboursement' ? ' selected' : '') + '>Remboursement (vous recevez)</option>' +
         '</select></div>' +
-        '<div class="only-depense-revenu"><label for="t-category">Catégorie</label><select id="t-category" name="category_id">' + categoryOptionsHtml(editing ? editing.category_id : '') + '</select></div>' +
+        '<div class="only-depense-revenu"><label>Catégories</label><div class="category-checkboxes">' + categoryCheckboxesHtml(editing) + '</div></div>' +
         '<div class="only-depense-revenu"><label for="t-trip">Voyage</label><select id="t-trip" name="trip_id">' + optionsHtml(state.trips, editing ? editing.trip_id : '', 'Aucun voyage') + '</select></div>' +
       '</div>' +
       '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
@@ -364,12 +385,13 @@
     const items = state.importItems;
     const preview = items.length
       ? '<h3>Aperçu (' + items.length + ' ligne(s) détectée(s))</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Montant</th></tr></thead><tbody>' +
-        items.slice(0, 8).map((it) => '<tr><td>' + esc(it.date) + '</td><td>' + esc(it.label || '—') + '</td><td>' + esc(it.category || '—') + '</td><td class="amount-cell">' + fmt(it.amount) + '</td></tr>').join('') +
+        items.slice(0, 8).map((it) => '<tr><td>' + esc(it.date) + '</td><td>' + esc(it.label || '—') + '</td><td>' + esc(it.categories && it.categories.length ? it.categories.join(' | ') : (it.category || '—')) + '</td><td class="amount-cell">' + fmt(it.amount) + '</td></tr>').join('') +
         '</tbody></table></div>'
       : '';
     return '<div class="card"><h3>Importer des dépenses Tricount</h3>' +
-      '<p>Exportez d\'abord vos dépenses Tricount en CSV (par exemple avec <a href="https://tricount-exporter.pages.dev/" target="_blank" rel="noopener">tricount-exporter</a>), puis sélectionnez le fichier ici.</p>' +
-      '<p class="muted">Colonnes reconnues : date, libellé/description, montant, catégorie. Les formats de date JJ/MM/AAAA et AAAA-MM-JJ sont acceptés.</p>' +
+      '<p>Importez un fichier <strong>CSV</strong> (un seul tableau). Colonnes reconnues : <strong>date</strong>, <strong>label</strong>, <strong>amount</strong>, <strong>categories</strong> (facultatif).</p>' +
+      '<p class="muted">Dates : JJ/MM/AAAA ou AAAA-MM-JJ. Montants : 42,50 ou 42.50. Pour plusieurs catégories dans la colonne <strong>categories</strong>, séparez-les par <strong>|</strong> (ex. <code>Restaurants|Extra</code>). Les noms doivent correspondre à vos catégories existantes.</p>' +
+      '<p><a href="https://github.com/Arthurjqs/Expenses/blob/main/import-modele.csv" target="_blank" rel="noopener">Télécharger le modèle CSV</a> · Pour Tricount, exportez d\'abord en CSV (outil tiers) puis importez.</p>' +
       '<form id="import-form">' +
       '<label for="import-file">Fichier CSV</label><input id="import-file" type="file" accept=".csv,text/csv">' +
       (items.length ? '<div class="form-grid">' +
@@ -449,7 +471,7 @@
       supabase.from('accounts').select('*').order('created_at'),
       supabase.from('categories').select('*').order('created_at'),
       supabase.from('trips').select('*').order('created_at'),
-      supabase.from('transactions').select('*, categories(name, color), trips(name)').order('date', { ascending: false })
+      supabase.from('transactions').select('*, trips(name)').order('date', { ascending: false })
     ]);
     const error = accounts.error || categories.error || trips.error || transactions.error;
     if (error) {
@@ -554,7 +576,8 @@
       label: String(fd.get('label') || '').trim(),
       date: fd.get('date'),
       account_id: fd.get('account_id') || null,
-      category_id: kind === 'depense' || kind === 'revenu' ? fd.get('category_id') || null : null,
+      category_id: null,
+      category_ids: kind === 'depense' || kind === 'revenu' ? fd.getAll('category_ids').join(',') : null,
       trip_id: kind === 'depense' || kind === 'revenu' ? fd.get('trip_id') || null : null,
       to_account_id: kind === 'transfert' ? fd.get('to_account_id') || null : null,
       sens: kind === 'tiers' ? fd.get('sens') : null
@@ -629,19 +652,22 @@
         return;
       }
       seen.add(key);
-      let catId = categoryId;
-      if (!catId && it.category) {
-        const match = state.categories.find((c) => c.kind === 'depense' && c.name.toLowerCase() === it.category.toLowerCase());
-        if (match) catId = match.id;
-      }
+      const names = it.categories && it.categories.length ? it.categories : (it.category ? [it.category] : []);
+      const ids = [];
+      names.forEach((name) => {
+        const match = state.categories.find((c) => c.kind === 'depense' && c.name.toLowerCase() === name.toLowerCase());
+        if (match && ids.indexOf(match.id) === -1) ids.push(match.id);
+      });
+      if (!ids.length && categoryId) ids.push(categoryId);
       rows.push({
         user_id: state.user.id,
         kind: 'depense',
         amount: it.amount,
-        label: it.label || it.category || 'Import Tricount',
+        label: it.label || names[0] || 'Import Tricount',
         date: it.date,
         account_id: accountId,
-        category_id: catId,
+        category_id: null,
+        category_ids: ids.join(','),
         trip_id: tripId
       });
     });

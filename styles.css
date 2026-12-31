@@ -341,6 +341,25 @@ td.amount-cell {
   gap: 4px 16px;
 }
 
+.category-checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.category-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+  margin: 0;
+}
+
+.category-check input {
+  width: auto;
+}
+
 @media (max-width: 600px) {
   .bar-label {
     flex-basis: 110px;

@@ -75,7 +75,7 @@
     const acc = { expense: 0, income: 0 };
     list.forEach((t) => {
       if (t.kind === 'revenu') acc.income += Number(t.amount);
-      else acc.expense += Number(t.amount);
+      else if (t.kind === 'depense') acc.expense += Number(t.amount);
     });
     return acc;
   }
@@ -83,8 +83,15 @@
   function accountBalance(account) {
     let balance = Number(account.initial_balance) || 0;
     state.transactions.forEach((t) => {
-      if (t.account_id === account.id) {
-        balance += t.kind === 'revenu' ? Number(t.amount) : -Number(t.amount);
+      const amount = Number(t.amount);
+      if (t.kind === 'revenu' && t.account_id === account.id) balance += amount;
+      else if (t.kind === 'depense' && t.account_id === account.id) balance -= amount;
+      else if (t.kind === 'transfert') {
+        if (t.account_id === account.id) balance -= amount;
+        if (t.to_account_id === account.id) balance += amount;
+      } else if (t.kind === 'tiers' && t.account_id === account.id) {
+        if (t.sens === 'remboursement') balance += amount;
+        else balance -= amount;
       }
     });
     return balance;
@@ -178,13 +185,32 @@
   function transactionsTable(list) {
     if (!list.length) return '<p class="muted">Aucune opération pour cette période.</p>';
     const rows = list.map((t) => {
-      const sign = t.kind === 'depense' ? '−' : '+';
-      const cssClass = t.kind === 'depense' ? 'txt-depense' : 'txt-revenu';
+      let sign = '';
+      let cssClass = 'muted';
+      if (t.kind === 'depense') {
+        sign = '−';
+        cssClass = 'txt-depense';
+      } else if (t.kind === 'revenu') {
+        sign = '+';
+        cssClass = 'txt-revenu';
+      } else if (t.kind === 'tiers') {
+        sign = t.sens === 'remboursement' ? '+' : '−';
+      }
+      const catCell = t.kind === 'transfert'
+        ? '<span class="muted">Transfert</span>'
+        : t.kind === 'tiers'
+          ? '<span class="muted">' + (t.sens === 'remboursement' ? 'Remboursement' : 'Avance') + '</span>'
+          : categoryChip(t);
+      let accountCell = esc(t.accounts ? t.accounts.name : '—');
+      if (t.kind === 'transfert') {
+        accountCell += ' → ' + esc(t.to_accounts ? t.to_accounts.name : '—');
+      }
+      const labelText = t.label || (t.kind === 'transfert' ? 'Transfert' : '—');
       return '<tr>' +
         '<td>' + esc(t.date) + '</td>' +
-        '<td>' + esc(t.label || '—') + '</td>' +
-        '<td>' + categoryChip(t) + '</td>' +
-        '<td>' + esc(t.accounts ? t.accounts.name : '—') + '</td>' +
+        '<td>' + esc(labelText) + '</td>' +
+        '<td>' + catCell + '</td>' +
+        '<td>' + accountCell + '</td>' +
         '<td>' + esc(t.trips ? t.trips.name : '—') + '</td>' +
         '<td class="amount-cell ' + cssClass + '">' + sign + fmt(t.amount) + '</td>' +
         '<td>' +
@@ -201,18 +227,26 @@
     const today = new Date().toISOString().slice(0, 10);
     const value = (key, fallback) => (editing && editing[key] != null ? editing[key] : fallback);
     const kind = value('kind', 'depense');
+    const sens = value('sens', 'avance');
     return '<div class="card"><h3>' + (editing ? 'Modifier l\'opération' : 'Ajouter une opération') + '</h3>' +
       '<form id="transaction-form"><div class="form-grid">' +
         '<div><label for="t-kind">Type</label><select id="t-kind" name="kind">' +
           '<option value="depense"' + (kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
           '<option value="revenu"' + (kind === 'revenu' ? ' selected' : '') + '>Revenu</option>' +
+          '<option value="transfert"' + (kind === 'transfert' ? ' selected' : '') + '>Transfert</option>' +
+          '<option value="tiers"' + (kind === 'tiers' ? ' selected' : '') + '>Tiers</option>' +
         '</select></div>' +
         '<div><label for="t-amount">Montant (€)</label><input id="t-amount" name="amount" type="number" step="0.01" min="0" required value="' + esc(value('amount', '')) + '"></div>' +
         '<div><label for="t-label">Libellé</label><input id="t-label" name="label" type="text" value="' + esc(value('label', '')) + '"></div>' +
         '<div><label for="t-date">Date</label><input id="t-date" name="date" type="date" required value="' + esc(value('date', today)) + '"></div>' +
         '<div><label for="t-account">Compte</label><select id="t-account" name="account_id">' + optionsHtml(state.accounts, editing ? editing.account_id : '', 'Aucun compte') + '</select></div>' +
-        '<div><label for="t-category">Catégorie</label><select id="t-category" name="category_id">' + categoryOptionsHtml(editing ? editing.category_id : '') + '</select></div>' +
-        '<div><label for="t-trip">Voyage</label><select id="t-trip" name="trip_id">' + optionsHtml(state.trips, editing ? editing.trip_id : '', 'Aucun voyage') + '</select></div>' +
+        '<div class="only-transfert"><label for="t-to-account">Compte d\'arrivée</label><select id="t-to-account" name="to_account_id">' + optionsHtml(state.accounts, editing ? editing.to_account_id : '', 'Aucun compte') + '</select></div>' +
+        '<div class="only-tiers"><label for="t-sens">Sens</label><select id="t-sens" name="sens">' +
+          '<option value="avance"' + (sens === 'avance' ? ' selected' : '') + '>Avance (vous payez)</option>' +
+          '<option value="remboursement"' + (sens === 'remboursement' ? ' selected' : '') + '>Remboursement (vous recevez)</option>' +
+        '</select></div>' +
+        '<div class="only-depense-revenu"><label for="t-category">Catégorie</label><select id="t-category" name="category_id">' + categoryOptionsHtml(editing ? editing.category_id : '') + '</select></div>' +
+        '<div class="only-depense-revenu"><label for="t-trip">Voyage</label><select id="t-trip" name="trip_id">' + optionsHtml(state.trips, editing ? editing.trip_id : '', 'Aucun voyage') + '</select></div>' +
       '</div>' +
       '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
       (editing ? '<button class="btn btn-ghost" type="button" data-action="cancel-transaction-edit">Annuler</button>' : '') +
@@ -343,6 +377,41 @@
       (items.length ? '<div class="card">' + preview + (state.importSkipped ? '<p class="muted">' + state.importSkipped + ' ligne(s) ignorée(s) (date ou montant invalide).</p>' : '') + '</div>' : '');
   }
 
+  function updateTransactionFormFields(kind) {
+    const form = $('#transaction-form');
+    if (!form) return;
+    form.querySelectorAll('.only-transfert').forEach((el) => el.classList.toggle('hidden', kind !== 'transfert'));
+    form.querySelectorAll('.only-tiers').forEach((el) => el.classList.toggle('hidden', kind !== 'tiers'));
+    form.querySelectorAll('.only-depense-revenu').forEach((el) => el.classList.toggle('hidden', kind === 'transfert' || kind === 'tiers'));
+    const labelEl = form.querySelector('label[for="t-label"]');
+    if (labelEl) labelEl.textContent = kind === 'tiers' ? 'Personne' : 'Libellé';
+  }
+
+  function viewDettes() {
+    const byPerson = new Map();
+    state.transactions.filter((t) => t.kind === 'tiers').forEach((t) => {
+      const person = (t.label || '').trim() || 'Sans nom';
+      const entry = byPerson.get(person) || { person: person, avances: 0, remboursements: 0 };
+      if (t.sens === 'remboursement') entry.remboursements += Number(t.amount);
+      else entry.avances += Number(t.amount);
+      byPerson.set(person, entry);
+    });
+    const rows = Array.from(byPerson.values()).map((entry) => {
+      const solde = entry.avances - entry.remboursements;
+      let statut = 'Soldé';
+      if (solde > 0) statut = 'Ils vous doivent ' + fmt(solde);
+      else if (solde < 0) statut = 'Vous leur devez ' + fmt(-solde);
+      return { person: entry.person, avances: entry.avances, remboursements: entry.remboursements, statut: statut };
+    }).sort((a, b) => a.person.localeCompare(b.person));
+    if (!rows.length) {
+      return '<div class="card"><h3>Dettes / tiers</h3><p class="muted">Aucune opération « Tiers » pour le moment. Ajoutez-en une dans l\'onglet Mois avec le type « Tiers ».</p></div>';
+    }
+    const tableRows = rows.map((r) =>
+      '<tr><td>' + esc(r.person) + '</td><td class="amount-cell">' + fmt(r.avances) + '</td><td class="amount-cell">' + fmt(r.remboursements) + '</td><td>' + esc(r.statut) + '</td></tr>'
+    ).join('');
+    return '<div class="card"><h3>Dettes / tiers</h3><p class="muted">Suivi automatique de ce que vous avez avancé et de ce qui vous a été remboursé.</p><div class="table-wrap"><table><thead><tr><th>Personne</th><th>Avancé</th><th>Remboursé</th><th>Solde</th></tr></thead><tbody>' + tableRows + '</tbody></table></div></div>';
+  }
+
   function render() {
     const tabs = [
       ['dashboard', 'Tableau de bord'],
@@ -350,6 +419,7 @@
       ['categories', 'Catégories'],
       ['comptes', 'Comptes'],
       ['voyages', 'Voyages'],
+      ['dettes', 'Dettes'],
       ['importer', 'Importer']
     ];
     $('#tabs').innerHTML = tabs.map(([id, label]) =>
@@ -361,7 +431,10 @@
     else if (state.tab === 'categories') container.innerHTML = viewCategories();
     else if (state.tab === 'comptes') container.innerHTML = viewAccounts();
     else if (state.tab === 'voyages') container.innerHTML = viewTrips();
+    else if (state.tab === 'dettes') container.innerHTML = viewDettes();
     else container.innerHTML = viewImport();
+    const kindSelect = $('#t-kind');
+    if (kindSelect) updateTransactionFormFields(kindSelect.value);
   }
 
   async function loadData() {
@@ -371,7 +444,7 @@
       supabase.from('accounts').select('*').order('created_at'),
       supabase.from('categories').select('*').order('created_at'),
       supabase.from('trips').select('*').order('created_at'),
-      supabase.from('transactions').select('*, accounts(name), categories(name, color), trips(name)').order('date', { ascending: false })
+      supabase.from('transactions').select('*, accounts(name), categories(name, color), trips(name), to_accounts:accounts!transactions_to_account_id_fkey(name)').order('date', { ascending: false })
     ]);
     const error = accounts.error || categories.error || trips.error || transactions.error;
     if (error) {
@@ -448,17 +521,27 @@
 
   async function saveTransaction(form) {
     const fd = new FormData(form);
+    const kind = fd.get('kind');
     const payload = {
       user_id: state.user.id,
-      kind: fd.get('kind'),
+      kind: kind,
       amount: Math.abs(Number(fd.get('amount'))),
       label: String(fd.get('label') || '').trim(),
       date: fd.get('date'),
       account_id: fd.get('account_id') || null,
-      category_id: fd.get('category_id') || null,
-      trip_id: fd.get('trip_id') || null
+      category_id: kind === 'depense' || kind === 'revenu' ? fd.get('category_id') || null : null,
+      trip_id: kind === 'depense' || kind === 'revenu' ? fd.get('trip_id') || null : null,
+      to_account_id: kind === 'transfert' ? fd.get('to_account_id') || null : null,
+      sens: kind === 'tiers' ? fd.get('sens') : null
     };
     if (!payload.amount || !payload.date) return setAppStatus('Le montant et la date sont obligatoires.', true);
+    if (kind === 'transfert' && (!payload.account_id || !payload.to_account_id)) {
+      return setAppStatus('Pour un transfert, choisissez le compte de départ et le compte d\'arrivée.', true);
+    }
+    if (kind === 'transfert' && payload.account_id === payload.to_account_id) {
+      return setAppStatus('Le compte de départ et le compte d\'arrivée doivent être différents.', true);
+    }
+    if (kind === 'tiers' && !payload.sens) return setAppStatus('Pour un tiers, choisissez le sens (avance ou remboursement).', true);
     const result = state.editingTransactionId
       ? await supabase.from('transactions').update(payload).eq('id', state.editingTransactionId)
       : await supabase.from('transactions').insert(payload);
@@ -624,7 +707,9 @@
 
     container.addEventListener('change', (event) => {
       const target = event.target;
-      if (target.id === 'month-picker') {
+      if (target.id === 't-kind') {
+        updateTransactionFormFields(target.value);
+      } else if (target.id === 'month-picker') {
         state.month = target.value;
         render();
       } else if (target.id === 'trip-filter') {

@@ -513,7 +513,6 @@
     state.user = user;
     $('#auth-view').classList.add('hidden');
     $('#main-view').classList.remove('hidden');
-    $('#logout-btn').classList.remove('hidden');
     const userNameEl = $('#user-name');
     if (userNameEl) {
       const meta = user.user_metadata || {};
@@ -534,7 +533,6 @@
     state.importSkipped = 0;
     $('#main-view').classList.add('hidden');
     $('#auth-view').classList.remove('hidden');
-    $('#logout-btn').classList.add('hidden');
     const userNameEl = $('#user-name');
     if (userNameEl) {
       userNameEl.classList.add('hidden');
@@ -822,7 +820,6 @@
     bindAuth();
     bindTabs();
     bindView();
-    $('#logout-btn').addEventListener('click', () => supabase.auth.signOut());
     $('#user-name').addEventListener('click', () => {
       if (state.user) {
         state.tab = 'profile';

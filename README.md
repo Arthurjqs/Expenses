@@ -1,4 +1,4 @@
-# Expenses
+# Eagle Expenses
 
 Application web de suivi de dépenses personnelles, accessible sur Mac et iPhone via le navigateur.
 

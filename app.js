@@ -280,6 +280,19 @@
       '</form></div>';
   }
 
+  function accountBars() {
+    if (!state.accounts.length) return '<p class="muted">Aucun compte pour le moment.</p>';
+    const rows = state.accounts.map((a) => ({ name: a.name, color: a.color || '#16324f', total: accountBalance(a) }));
+    const max = Math.max(1, ...rows.map((r) => Math.abs(r.total)));
+    return rows.map((r) =>
+      '<div class="bar-row">' +
+        '<span class="bar-label"><span class="dot" style="background:' + esc(r.color) + '"></span>' + esc(r.name) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="width:' + ((Math.abs(r.total) / max) * 100).toFixed(1) + '%;background:' + esc(r.color) + '"></span></span>' +
+        '<span class="bar-value">' + fmt(r.total) + '</span>' +
+      '</div>'
+    ).join('');
+  }
+
   function viewDashboard() {
     const month = currentMonth();
     const t = totals(monthTransactions(month));
@@ -292,6 +305,7 @@
       '</div>' +
       '<div class="card"><h3>6 derniers mois</h3>' + monthlyChart() + '</div>' +
       '<div class="card"><h3>Répartition par catégorie (' + monthShort(month) + ')</h3>' + categoryBars(month) + '</div>' +
+      '<div class="card"><h3>Soldes par compte</h3>' + accountBars() + '</div>' +
       '<div class="card"><h3>Opérations récentes</h3>' + transactionsTable(recent) + '</div>';
   }
 
@@ -333,8 +347,9 @@
       '<div class="card"><h3>Opérations du mois</h3>' + transactionsTable(list) + '</div>';
   }
 
-  function colorPaletteHtml(editing) {
-    const usedColors = state.categories
+  function colorPaletteHtmlFor(items, editingId) {
+    const editing = items.find((c) => c.id === editingId);
+    const usedColors = items
       .filter((c) => !editing || c.id !== editing.id)
       .map((c) => (c.color || '').toLowerCase());
     const colors = PRESET_COLORS.slice();
@@ -353,6 +368,10 @@
         (isCurrent ? ' checked' : '') + (disabled ? ' disabled' : '') + '>' +
         '</label>';
     }).join('');
+  }
+
+  function colorPaletteHtml(editing) {
+    return colorPaletteHtmlFor(state.categories, editing ? editing.id : null);
   }
 
   function viewCategories() {
@@ -384,7 +403,7 @@
   function viewAccounts() {
     const editing = state.accounts.find((a) => a.id === state.editingAccountId);
     const rows = state.accounts.map((a) =>
-      '<tr><td>' + esc(a.name) + '</td><td>' + (a.kind === 'epargne' ? 'Épargne' : 'Courant') + '</td>' +
+      '<tr><td><span class="chip"><span class="dot" style="background:' + esc(a.color || '#16324f') + '"></span>' + esc(a.name) + '</span></td><td>' + (a.kind === 'epargne' ? 'Épargne' : 'Courant') + '</td>' +
       '<td class="amount-cell">' + fmt(accountBalance(a)) + '</td>' +
       '<td><button class="btn btn-small" data-action="edit-account" data-id="' + esc(a.id) + '">Modifier</button>' +
       '<button class="btn btn-danger" data-action="delete-account" data-id="' + esc(a.id) + '">Suppr.</button></td></tr>'
@@ -401,6 +420,7 @@
           '<option value="epargne"' + (editing && editing.kind === 'epargne' ? ' selected' : '') + '>Épargne</option>' +
         '</select></div>' +
         '<div><label for="a-balance">Solde de départ (€)</label><input id="a-balance" name="initial_balance" type="number" step="0.01" value="' + esc(editing ? editing.initial_balance : '0') + '"></div>' +
+        '<div><label>Couleur</label><div class="color-palette">' + colorPaletteHtmlFor(state.accounts, state.editingAccountId) + '</div></div>' +
       '</div>' +
       '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
       (editing ? '<button class="btn btn-ghost" type="button" data-action="cancel-account-edit">Annuler</button>' : '') +
@@ -682,9 +702,13 @@
       user_id: state.user.id,
       name: String(fd.get('name') || '').trim(),
       kind: fd.get('kind'),
-      initial_balance: Number(fd.get('initial_balance')) || 0
+      initial_balance: Number(fd.get('initial_balance')) || 0,
+      color: fd.get('color') || '#16324f'
     };
     if (!payload.name) return setAppStatus('Le nom du compte est obligatoire.', true);
+    const color = (payload.color || '').toLowerCase();
+    const duplicate = state.accounts.find((a) => a.id !== state.editingAccountId && (a.color || '').toLowerCase() === color);
+    if (duplicate) return setAppStatus('Cette couleur est déjà utilisée par le compte « ' + duplicate.name + ' ». Choisissez une autre couleur.', true);
     const result = state.editingAccountId
       ? await supabase.from('accounts').update(payload).eq('id', state.editingAccountId)
       : await supabase.from('accounts').insert(payload);

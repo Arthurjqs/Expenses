@@ -4,6 +4,7 @@ create table if not exists public.accounts (
   name text not null,
   kind text not null default 'courant' check (kind in ('courant', 'epargne')),
   initial_balance numeric(12, 2) not null default 0,
+  color text not null default '#16324f',
   created_at timestamptz not null default now()
 );
 
@@ -45,6 +46,8 @@ alter table public.transactions add column if not exists to_account_id uuid refe
 alter table public.transactions add column if not exists sens text;
 alter table public.transactions add column if not exists category_ids text;
 update public.transactions set category_ids = category_id::text where category_id is not null and (category_ids is null or category_ids = '');
+
+alter table public.accounts add column if not exists color text not null default '#16324f';
 alter table public.transactions drop constraint if exists transactions_kind_check;
 alter table public.transactions add constraint transactions_kind_check check (kind in ('depense', 'revenu', 'transfert', 'tiers'));
 alter table public.transactions drop constraint if exists transactions_sens_check;

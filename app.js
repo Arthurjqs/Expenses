@@ -280,17 +280,85 @@
       '</form></div>';
   }
 
-  function accountBars() {
+  function accountBalanceAtMonth(account, yearMonth) {
+    let balance = Number(account.initial_balance) || 0;
+    const parts = yearMonth.split('-');
+    const y = Number(parts[0]);
+    const m = Number(parts[1]);
+    const endOfMonth = new Date(y, m, 0);
+    state.transactions.forEach((t) => {
+      if (!t.date) return;
+      const d = new Date(t.date + 'T00:00:00');
+      if (d > endOfMonth) return;
+      const amount = Number(t.amount);
+      if (t.kind === 'revenu' && t.account_id === account.id) balance += amount;
+      else if (t.kind === 'depense' && t.account_id === account.id) balance -= amount;
+      else if (t.kind === 'transfert') {
+        if (t.account_id === account.id) balance -= amount;
+        if (t.to_account_id === account.id) balance += amount;
+      } else if (t.kind === 'tiers' && t.account_id === account.id) {
+        if (t.sens === 'remboursement') balance += amount;
+        else balance -= amount;
+      }
+    });
+    return balance;
+  }
+
+  function accountLinesChart() {
     if (!state.accounts.length) return '<p class="muted">Aucun compte pour le moment.</p>';
-    const rows = state.accounts.map((a) => ({ name: a.name, color: a.color || '#16324f', total: accountBalance(a) }));
-    const max = Math.max(1, ...rows.map((r) => Math.abs(r.total)));
-    return rows.map((r) =>
-      '<div class="bar-row">' +
-        '<span class="bar-label"><span class="dot" style="background:' + esc(r.color) + '"></span>' + esc(r.name) + '</span>' +
-        '<span class="bar-track"><span class="bar-fill" style="width:' + ((Math.abs(r.total) / max) * 100).toFixed(1) + '%;background:' + esc(r.color) + '"></span></span>' +
-        '<span class="bar-value">' + fmt(r.total) + '</span>' +
-      '</div>'
+    const months = lastNMonths(6);
+    const series = state.accounts.map((a) => ({
+      name: a.name,
+      color: a.color || '#16324f',
+      values: months.map((m) => accountBalanceAtMonth(a, m))
+    }));
+    let min = Infinity;
+    let max = -Infinity;
+    series.forEach((s) => s.values.forEach((v) => {
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }));
+    if (min === Infinity) { min = 0; max = 0; }
+    if (min > 0) min = 0;
+    if (max < 0) max = 0;
+    if (max === min) max = min + 1;
+    const W = 640;
+    const H = 240;
+    const padL = 64;
+    const padR = 16;
+    const padT = 16;
+    const padB = 32;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const n = months.length;
+    const xAt = (i) => padL + (n <= 1 ? plotW / 2 : (i * plotW) / (n - 1));
+    const yAt = (v) => padT + plotH - ((v - min) / (max - min)) * plotH;
+    const axisLabel = (v) => String(Math.round(v)) + ' €';
+    let grid = '';
+    [min, (min + max) / 2, max].forEach((v) => {
+      const y = yAt(v);
+      grid += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="#e2e2e2" stroke-width="1"></line>';
+      grid += '<text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end" class="chart-label">' + axisLabel(v) + '</text>';
+    });
+    let monthLabels = '';
+    months.forEach((m, i) => {
+      monthLabels += '<text x="' + xAt(i) + '" y="' + (H - 8) + '" text-anchor="middle" class="chart-label">' + monthShort(m) + '</text>';
+    });
+    let lines = '';
+    series.forEach((s) => {
+      const points = s.values.map((v, i) => xAt(i) + ',' + yAt(v)).join(' ');
+      lines += '<polyline points="' + points + '" fill="none" stroke="' + esc(s.color) + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"></polyline>';
+      s.values.forEach((v, i) => {
+        lines += '<circle cx="' + xAt(i) + '" cy="' + yAt(v) + '" r="3.5" fill="' + esc(s.color) + '"></circle>';
+      });
+    });
+    const legend = series.map((s) =>
+      '<span><span class="swatch" style="background:' + esc(s.color) + '"></span>' + esc(s.name) + '</span>'
     ).join('');
+    return '<div class="legend">' + legend + '</div>' +
+      '<svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img" aria-label="Évolution des soldes par compte sur six mois">' +
+      grid + monthLabels + lines +
+      '</svg>';
   }
 
   function viewDashboard() {
@@ -305,7 +373,7 @@
       '</div>' +
       '<div class="card"><h3>6 derniers mois</h3>' + monthlyChart() + '</div>' +
       '<div class="card"><h3>Répartition par catégorie (' + monthShort(month) + ')</h3>' + categoryBars(month) + '</div>' +
-      '<div class="card"><h3>Soldes par compte</h3>' + accountBars() + '</div>' +
+      '<div class="card"><h3>Évolution des soldes par compte (6 mois)</h3>' + accountLinesChart() + '</div>' +
       '<div class="card"><h3>Opérations récentes</h3>' + transactionsTable(recent) + '</div>';
   }
 

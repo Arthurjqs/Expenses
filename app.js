@@ -324,6 +324,7 @@
   function transactionFormHtml(mode) {
     const editing = mode === 'import' ? null : state.transactions.find((t) => t.id === state.editingTransactionId);
     const today = new Date().toISOString().slice(0, 10);
+    const defaultDate = state.month === currentMonth() ? today : state.month + '-01';
     const value = (key, fallback) => (editing && editing[key] != null ? editing[key] : fallback);
     const kind = value('kind', 'depense');
     const sens = value('sens', 'avance');
@@ -337,14 +338,14 @@
         '</select></div>' +
         '<div><label for="t-amount">Montant (€)</label><input id="t-amount" name="amount" type="number" step="0.01" min="0" required value="' + esc(value('amount', '')) + '"></div>' +
         '<div><label for="t-label">Libellé</label><input id="t-label" name="label" type="text" value="' + esc(value('label', '')) + '"></div>' +
-        '<div><label for="t-date">Date</label><input id="t-date" name="date" type="date" required value="' + esc(value('date', today)) + '"></div>' +
+        '<div><label for="t-date">Date</label><input id="t-date" name="date" type="date" required value="' + esc(value('date', defaultDate)) + '"></div>' +
         '<div><label for="t-account">Compte</label><select id="t-account" name="account_id">' + optionsHtml(state.accounts, editing ? editing.account_id : '', 'Aucun compte') + '</select></div>' +
         '<div class="only-transfert"><label for="t-to-account">Compte d\'arrivée</label><select id="t-to-account" name="to_account_id">' + optionsHtml(state.accounts, editing ? editing.to_account_id : '', 'Aucun compte') + '</select></div>' +
         '<div class="only-tiers"><label for="t-sens">Sens</label><select id="t-sens" name="sens">' +
           '<option value="avance"' + (sens === 'avance' ? ' selected' : '') + '>Avance (vous payez)</option>' +
           '<option value="remboursement"' + (sens === 'remboursement' ? ' selected' : '') + '>Remboursement (vous recevez)</option>' +
         '</select></div>' +
-        '<div class="only-depense-revenu"><label>Catégories</label><div class="category-checkboxes">' + categoryCheckboxesHtml(editing) + '</div></div>' +
+        '<div class="only-depense"><label>Catégories</label><div class="category-checkboxes">' + categoryCheckboxesHtml(editing) + '</div></div>' +
         '<div class="only-depense-revenu"><label for="t-trip">Voyage</label><select id="t-trip" name="trip_id">' + optionsHtml(state.trips, editing ? editing.trip_id : '', 'Aucun voyage') + '</select></div>' +
       '</div>' +
       '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
@@ -525,6 +526,13 @@
     return colorPaletteHtmlFor(state.categories, editing ? editing.id : null);
   }
 
+  function categoryKindFieldHtml(editing) {
+    if (editing && editing.kind === 'revenu') {
+      return '<div><label>Type</label><p class="muted">Revenu (catégorie existante)</p><input type="hidden" name="kind" value="revenu"></div>';
+    }
+    return '<div><label for="c-kind">Type</label><select id="c-kind" name="kind"><option value="depense" selected>Dépense</option></select></div>';
+  }
+
   function viewCategories() {
     const editing = state.categories.find((c) => c.id === state.editingCategoryId);
     const categories = state.categories.slice().sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
@@ -541,10 +549,7 @@
       '<div class="card"><h3>' + (editing ? 'Modifier la catégorie' : 'Nouvelle catégorie') + '</h3>' +
       '<form id="category-form"><div class="form-grid">' +
         '<div><label for="c-name">Nom</label><input id="c-name" name="name" type="text" required value="' + esc(editing ? editing.name : '') + '"></div>' +
-        '<div><label for="c-kind">Type</label><select id="c-kind" name="kind">' +
-          '<option value="depense"' + (!editing || editing.kind === 'depense' ? ' selected' : '') + '>Dépense</option>' +
-          '<option value="revenu"' + (editing && editing.kind === 'revenu' ? ' selected' : '') + '>Revenu</option>' +
-        '</select></div>' +
+        categoryKindFieldHtml(editing) +
         '<div><label>Couleur</label><div class="color-palette">' + colorPaletteHtml(editing) + '</div></div>' +
       '</div>' +
       '<button class="btn btn-primary" type="submit">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' +
@@ -623,6 +628,7 @@
     if (!form) return;
     form.querySelectorAll('.only-transfert').forEach((el) => el.classList.toggle('hidden', kind !== 'transfert'));
     form.querySelectorAll('.only-tiers').forEach((el) => el.classList.toggle('hidden', kind !== 'tiers'));
+    form.querySelectorAll('.only-depense').forEach((el) => el.classList.toggle('hidden', kind !== 'depense'));
     form.querySelectorAll('.only-depense-revenu').forEach((el) => el.classList.toggle('hidden', kind === 'transfert' || kind === 'tiers'));
     const labelEl = form.querySelector('label[for="t-label"]');
     if (labelEl) labelEl.textContent = kind === 'tiers' ? 'Personne' : 'Libellé';
@@ -799,6 +805,10 @@
   async function saveTransaction(form) {
     const fd = new FormData(form);
     const kind = fd.get('kind');
+    const editingTransaction = state.transactions.find((t) => t.id === state.editingTransactionId);
+    const preservedCategoryIds = kind === 'revenu' && editingTransaction && editingTransaction.kind === 'revenu'
+      ? (editingTransaction.category_ids || editingTransaction.category_id || '')
+      : null;
     const payload = {
       user_id: state.user.id,
       kind: kind,
@@ -807,7 +817,7 @@
       date: fd.get('date'),
       account_id: fd.get('account_id') || null,
       category_id: null,
-      category_ids: kind === 'depense' || kind === 'revenu' ? fd.getAll('category_ids').join(',') : null,
+      category_ids: kind === 'depense' ? fd.getAll('category_ids').join(',') : preservedCategoryIds,
       trip_id: kind === 'depense' || kind === 'revenu' ? fd.get('trip_id') || null : null,
       to_account_id: kind === 'transfert' ? fd.get('to_account_id') || null : null,
       sens: kind === 'tiers' ? fd.get('sens') : null
@@ -830,10 +840,11 @@
 
   async function saveCategory(form) {
     const fd = new FormData(form);
+    const editingCategory = state.categories.find((c) => c.id === state.editingCategoryId);
     const payload = {
       user_id: state.user.id,
       name: String(fd.get('name') || '').trim(),
-      kind: fd.get('kind'),
+      kind: editingCategory ? editingCategory.kind : 'depense',
       color: fd.get('color')
     };
     if (!payload.name) return setAppStatus('Le nom de la catégorie est obligatoire.', true);

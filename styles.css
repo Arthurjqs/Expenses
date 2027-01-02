@@ -15,7 +15,7 @@
 body {
   margin: 0;
   background: var(--blanc);
-  color: var(--bleu-air-force);
+  color: var(--noir);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   line-height: 1.45;
 }
@@ -56,7 +56,7 @@ body {
 .brand-name {
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--bleu-air-force);
+  color: var(--noir);
   text-align: center;
 }
 
@@ -74,7 +74,7 @@ body {
 .user-name {
   font-size: 1.25rem;
   font-weight: 700;
-  color: var(--bleu-air-force);
+  color: var(--noir);
 }
 
 .card {
@@ -88,7 +88,7 @@ body {
 .card h2,
 .card h3 {
   margin-top: 0;
-  color: var(--bleu-air-force);
+  color: var(--noir);
 }
 
 label {
@@ -105,7 +105,7 @@ select {
   border-radius: 6px;
   font-size: 1rem;
   background: var(--blanc);
-  color: var(--bleu-air-force);
+  color: var(--noir);
 }
 
 input[type="color"] {
@@ -159,7 +159,7 @@ input[type="color"] {
 .status {
   min-height: 1.2em;
   margin: 10px 0;
-  color: var(--bleu-air-force);
+  color: var(--noir);
 }
 
 .status.error {
@@ -188,7 +188,7 @@ input[type="color"] {
   background: transparent;
   padding: 10px 14px;
   font-size: 0.95rem;
-  color: var(--bleu-air-force);
+  color: var(--noir);
   cursor: pointer;
   border-bottom: 3px solid transparent;
 }
@@ -252,7 +252,7 @@ td {
 }
 
 th {
-  color: var(--bleu-air-force);
+  color: var(--noir);
 }
 
 td.amount-cell {

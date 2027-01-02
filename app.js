@@ -527,13 +527,14 @@
 
   function viewCategories() {
     const editing = state.categories.find((c) => c.id === state.editingCategoryId);
-    const rows = state.categories.map((c) =>
+    const categories = state.categories.slice().sort((a, b) => a.name.localeCompare(b.name, 'fr', { sensitivity: 'base' }));
+    const rows = categories.map((c) =>
       '<tr><td><span class="dot" style="background:' + esc(c.color) + '"></span></td>' +
       '<td>' + esc(c.name) + '</td><td>' + (c.kind === 'revenu' ? 'Revenu' : 'Dépense') + '</td>' +
       '<td><button class="btn btn-small" data-action="edit-category" data-id="' + esc(c.id) + '">Modifier</button>' +
       '<button class="btn btn-danger" data-action="delete-category" data-id="' + esc(c.id) + '">Suppr.</button></td></tr>'
     ).join('');
-    const list = state.categories.length
+    const list = categories.length
       ? '<div class="table-wrap"><table><thead><tr><th></th><th>Nom</th><th>Type</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
       : '<p class="muted">Aucune catégorie pour le moment.</p>';
     return '<div class="card"><h3>Catégories</h3>' + list + '</div>' +

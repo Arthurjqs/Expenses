@@ -225,6 +225,54 @@
     return account ? account.name : '—';
   }
 
+  function csvEscape(value) {
+    const text = String(value ?? '');
+    return /[";\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  function transactionsToCsv(list) {
+    const headers = ['id', 'date', 'label', 'amount', 'kind', 'sens', 'account', 'to_account', 'categories', 'trip'];
+    const nameOfAccount = (id) => {
+      const account = state.accounts.find((item) => item.id === id);
+      return account ? account.name : '';
+    };
+    const rows = list.map((transaction) => {
+      const categoryIds = categoryIdsOf(transaction);
+      if (!categoryIds.length && transaction.category_id) categoryIds.push(transaction.category_id);
+      const categories = categoryIds.map((id) => {
+        const category = state.categories.find((item) => item.id === id);
+        return category ? category.name : '';
+      }).filter(Boolean).join('|');
+      const trip = state.trips.find((item) => item.id === transaction.trip_id);
+      return [
+        transaction.id || '',
+        transaction.date || '',
+        transaction.label || '',
+        Number(transaction.amount || 0).toFixed(2).replace('.', ','),
+        transaction.kind || '',
+        transaction.sens || '',
+        nameOfAccount(transaction.account_id),
+        nameOfAccount(transaction.to_account_id),
+        categories,
+        trip ? trip.name : (transaction.trips ? transaction.trips.name : '')
+      ];
+    });
+    return [headers.join(';'), ...rows.map((row) => row.map(csvEscape).join(';'))].join('\r\n');
+  }
+
+  function exportTransactionsCsv() {
+    const csv = '\ufeff' + transactionsToCsv(state.transactions);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'eagle-expenses-sauvegarde-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   function transactionsTable(list) {
     if (!list.length) return '<p class="muted">Aucune opération pour cette période.</p>';
     const rows = list.map((t) => {
@@ -423,6 +471,8 @@
     if (state.tripFilter !== 'all') list = list.filter((t) => t.trip_id === state.tripFilter);
     const t = totals(list);
     const expenseCount = list.filter((transaction) => transaction.kind === 'depense').length;
+    const monthLabel = monthShort(state.month) + ' ' + state.month.split('-')[0];
+    const monthExpenseCount = monthTransactions(state.month).filter((transaction) => transaction.kind === 'depense').length;
     return '<div class="card"><div class="form-grid">' +
         '<div><label for="month-select">Mois</label><div class="month-select-row">' +
           '<button type="button" class="btn btn-small month-arrow" data-action="previous-month" aria-label="Mois précédent" title="Mois précédent">←</button>' +
@@ -439,6 +489,10 @@
         statCard('Dépenses', fmt(t.expense), 'txt-depense') +
         statCard('Revenus', fmt(t.income), 'txt-revenu') +
         statCard('Solde', fmt(t.income - t.expense)) +
+      '</div>' +
+      '<div class="month-actions">' +
+        '<button type="button" class="btn btn-secondary" data-action="export-csv">Exporter toutes les données en CSV</button>' +
+        (monthExpenseCount ? '<button type="button" class="btn btn-danger" data-action="delete-month-expenses">Supprimer les dépenses de ' + esc(monthLabel) + '</button>' : '') +
       '</div>' +
       transactionFormHtml() +
       '<div class="card"><h3>Opérations du mois</h3><p class="muted month-count" aria-live="polite">' + expenseCount + ' dépense(s) affichée(s)</p>' + transactionsTable(list) + '</div>';
@@ -868,6 +922,31 @@
     setAppStatus(rows.length + ' dépense(s) importée(s).' + (duplicates ? ' ' + duplicates + ' doublon(s) ignoré(s).' : ''));
   }
 
+  async function deleteMonthExpenses() {
+    const month = state.month;
+    const expenses = state.transactions.filter((transaction) =>
+      transaction.kind === 'depense' && transaction.date && transaction.date.startsWith(month)
+    );
+    if (!expenses.length) {
+      return setAppStatus('Aucune dépense à supprimer pour ' + month + '.', true);
+    }
+    const label = monthShort(month) + ' ' + month.split('-')[0];
+    const message = 'Supprimer les ' + expenses.length + ' dépense(s) de ' + label + ' ? Cette action est irréversible. Les revenus, transferts et opérations Tiers seront conservés.';
+    if (!confirm(message)) return;
+    const ids = expenses.map((transaction) => transaction.id);
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabase.from('transactions').delete()
+        .eq('user_id', state.user.id)
+        .in('id', ids.slice(i, i + 200));
+      if (error) {
+        await loadData();
+        return setAppStatus(error.message, true);
+      }
+    }
+    await loadData();
+    setAppStatus(expenses.length + ' dépense(s) supprimée(s) de ' + label + '.');
+  }
+
   function bindView() {
     const container = $('#view-container');
 
@@ -876,7 +955,11 @@
       if (!btn) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
-      if (action === 'previous-month') {
+      if (action === 'export-csv') {
+        exportTransactionsCsv();
+      } else if (action === 'delete-month-expenses') {
+        await deleteMonthExpenses();
+      } else if (action === 'previous-month') {
         shiftMonth(-1);
       } else if (action === 'next-month') {
         shiftMonth(1);

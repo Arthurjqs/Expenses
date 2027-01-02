@@ -22,7 +22,7 @@
 
   const euros = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
   const MONTH_NAMES = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-  const PRESET_COLORS = ['#ff4d00', '#16324f', '#2e7d32', '#c62828', '#6a1b9a', '#00838f', '#f9a825', '#ad1457', '#5d4037', '#607d8b', '#1565c0', '#00695c', '#4a148c', '#e65100', '#37474f', '#6d4c41'];
+  const PRESET_COLORS = ['#ff4d00', '#436B95', '#2e7d32', '#c62828', '#6a1b9a', '#00838f', '#f9a825', '#ad1457', '#5d4037', '#607d8b', '#1565c0', '#00695c', '#4a148c', '#e65100', '#37474f', '#6d4c41'];
 
   function $(selector) {
     return document.querySelector(selector);
@@ -66,6 +66,19 @@
 
   function monthShort(month) {
     return MONTH_NAMES[Number(month.split('-')[1]) - 1] || month;
+  }
+
+  function formatDate(value) {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!match) return value || '—';
+    return match[3] + '/' + match[2] + '/' + match[1].slice(-2);
+  }
+
+  function shiftMonth(delta) {
+    const parts = state.month.split('-').map(Number);
+    const date = new Date(parts[0], parts[1] - 1 + delta, 1);
+    state.month = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0');
+    render();
   }
 
   function monthTransactions(month) {
@@ -143,6 +156,10 @@
     return '<div class="stat"><div class="stat-label">' + esc(label) + '</div><div class="stat-value ' + (cssClass || '') + '">' + value + '</div></div>';
   }
 
+  function chartAmount(value) {
+    return new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 0 }).format(Number(value) || 0) + ' €';
+  }
+
   function monthlyChart() {
     const data = lastNMonths(6).map((m) => Object.assign({ month: m }, totals(monthTransactions(m))));
     const max = Math.max(1, ...data.map((d) => Math.max(d.expense, d.income)));
@@ -157,13 +174,20 @@
       const x = padX + i * groupW + groupW / 2;
       const hExpense = (d.expense / max) * (H - padY * 2);
       const hIncome = (d.income / max) * (H - padY * 2);
-      bars += '<rect x="' + (x - barW - 2) + '" y="' + (H - padY - hExpense) + '" width="' + barW + '" height="' + hExpense + '" fill="#ff4d00"></rect>';
-      bars += '<rect x="' + (x + 2) + '" y="' + (H - padY - hIncome) + '" width="' + barW + '" height="' + hIncome + '" fill="#16324f"></rect>';
+      const expenseX = x - barW - 2;
+      const incomeX = x + 2;
+      const expenseY = H - padY - hExpense;
+      const incomeY = H - padY - hIncome;
+      bars += '<rect x="' + expenseX + '" y="' + expenseY + '" width="' + barW + '" height="' + hExpense + '" fill="#ff4d00"><title>Dépenses ' + esc(monthShort(d.month)) + ' : ' + esc(fmt(d.expense)) + '</title></rect>';
+      bars += '<rect x="' + incomeX + '" y="' + incomeY + '" width="' + barW + '" height="' + hIncome + '" fill="#436B95"><title>Revenus ' + esc(monthShort(d.month)) + ' : ' + esc(fmt(d.income)) + '</title></rect>';
+      if (d.expense > 0) {
+        bars += '<text x="' + (expenseX + barW / 2) + '" y="' + Math.max(12, expenseY - 6) + '" text-anchor="middle" class="chart-value">' + esc(chartAmount(d.expense)) + '</text>';
+      }
       bars += '<text x="' + x + '" y="' + (H - 6) + '" text-anchor="middle" class="chart-label">' + monthShort(d.month) + '</text>';
     });
     return '<div class="legend">' +
       '<span><span class="swatch" style="background:#ff4d00"></span>Dépenses</span>' +
-      '<span><span class="swatch" style="background:#16324f"></span>Revenus</span>' +
+      '<span><span class="swatch" style="background:#436B95"></span>Revenus</span>' +
       '</div><svg viewBox="0 0 ' + W + ' ' + H + '" class="chart" role="img" aria-label="Dépenses et revenus des six derniers mois">' + bars + '</svg>';
   }
 
@@ -226,7 +250,7 @@
       }
       const labelText = t.label || (t.kind === 'transfert' ? 'Transfert' : '—');
       return '<tr>' +
-        '<td>' + esc(t.date) + '</td>' +
+        '<td>' + esc(formatDate(t.date)) + '</td>' +
         '<td>' + esc(labelText) + '</td>' +
         '<td>' + catCell + '</td>' +
         '<td>' + accountCell + '</td>' +
@@ -309,7 +333,7 @@
     const months = lastNMonths(6);
     const series = state.accounts.map((a) => ({
       name: a.name,
-      color: a.color || '#16324f',
+      color: a.color || '#436B95',
       values: months.map((m) => accountBalanceAtMonth(a, m))
     }));
     let min = Infinity;
@@ -398,8 +422,13 @@
     let list = monthTransactions(state.month);
     if (state.tripFilter !== 'all') list = list.filter((t) => t.trip_id === state.tripFilter);
     const t = totals(list);
+    const expenseCount = list.filter((transaction) => transaction.kind === 'depense').length;
     return '<div class="card"><div class="form-grid">' +
-        '<div><label for="month-select">Mois</label><select id="month-select">' + monthOptionsHtml(state.month.split('-')[1]) + '</select></div>' +
+        '<div><label for="month-select">Mois</label><div class="month-select-row">' +
+          '<button type="button" class="btn btn-small month-arrow" data-action="previous-month" aria-label="Mois précédent" title="Mois précédent">←</button>' +
+          '<select id="month-select">' + monthOptionsHtml(state.month.split('-')[1]) + '</select>' +
+          '<button type="button" class="btn btn-small month-arrow" data-action="next-month" aria-label="Mois suivant" title="Mois suivant">→</button>' +
+        '</div></div>' +
         '<div><label for="year-select">Année</label><select id="year-select">' + yearOptionsHtml(state.month.split('-')[0]) + '</select></div>' +
         '<div><label for="trip-filter">Voyage</label><select id="trip-filter">' +
           '<option value="all">Tous les voyages</option>' +
@@ -412,7 +441,7 @@
         statCard('Solde', fmt(t.income - t.expense)) +
       '</div>' +
       transactionFormHtml() +
-      '<div class="card"><h3>Opérations du mois</h3>' + transactionsTable(list) + '</div>';
+      '<div class="card"><h3>Opérations du mois</h3><p class="muted month-count" aria-live="polite">' + expenseCount + ' dépense(s) affichée(s)</p>' + transactionsTable(list) + '</div>';
   }
 
   function colorPaletteHtmlFor(items, editingId) {
@@ -471,7 +500,7 @@
   function viewAccounts() {
     const editing = state.accounts.find((a) => a.id === state.editingAccountId);
     const rows = state.accounts.map((a) =>
-      '<tr><td><span class="chip"><span class="dot" style="background:' + esc(a.color || '#16324f') + '"></span>' + esc(a.name) + '</span></td><td>' + (a.kind === 'epargne' ? 'Épargne' : 'Courant') + '</td>' +
+      '<tr><td><span class="chip"><span class="dot" style="background:' + esc(a.color || '#436B95') + '"></span>' + esc(a.name) + '</span></td><td>' + (a.kind === 'epargne' ? 'Épargne' : 'Courant') + '</td>' +
       '<td class="amount-cell">' + fmt(accountBalance(a)) + '</td>' +
       '<td><button class="btn btn-small" data-action="edit-account" data-id="' + esc(a.id) + '">Modifier</button>' +
       '<button class="btn btn-danger" data-action="delete-account" data-id="' + esc(a.id) + '">Suppr.</button></td></tr>'
@@ -514,7 +543,7 @@
     const items = state.importItems;
     const preview = items.length
       ? '<h3>Aperçu (' + items.length + ' ligne(s) détectée(s))</h3><div class="table-wrap"><table><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Montant</th></tr></thead><tbody>' +
-        items.slice(0, 8).map((it) => '<tr><td>' + esc(it.date) + '</td><td>' + esc(it.label || '—') + '</td><td>' + esc(it.categories && it.categories.length ? it.categories.join(' | ') : (it.category || '—')) + '</td><td class="amount-cell">' + fmt(it.amount) + '</td></tr>').join('') +
+        items.slice(0, 8).map((it) => '<tr><td>' + esc(formatDate(it.date)) + '</td><td>' + esc(it.label || '—') + '</td><td>' + esc(it.categories && it.categories.length ? it.categories.join(' | ') : (it.category || '—')) + '</td><td class="amount-cell">' + fmt(it.amount) + '</td></tr>').join('') +
         '</tbody></table></div>'
       : '';
     return transactionFormHtml('import') +
@@ -771,7 +800,7 @@
       name: String(fd.get('name') || '').trim(),
       kind: fd.get('kind'),
       initial_balance: Number(fd.get('initial_balance')) || 0,
-      color: fd.get('color') || '#16324f'
+      color: fd.get('color') || '#436B95'
     };
     if (!payload.name) return setAppStatus('Le nom du compte est obligatoire.', true);
     const color = (payload.color || '').toLowerCase();
@@ -847,7 +876,11 @@
       if (!btn) return;
       const action = btn.dataset.action;
       const id = btn.dataset.id;
-      if (action === 'edit-transaction') {
+      if (action === 'previous-month') {
+        shiftMonth(-1);
+      } else if (action === 'next-month') {
+        shiftMonth(1);
+      } else if (action === 'edit-transaction') {
         state.editingTransactionId = id;
         render();
       } else if (action === 'cancel-transaction-edit') {

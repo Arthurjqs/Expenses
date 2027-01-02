@@ -2,7 +2,7 @@
   --blanc: #ffffff;
   --noir: #141414;
   --orange-feu: #ff4d00;
-  --bleu-air-force: #16324f;
+  --bleu-air-force: #436B95;
   --gris-fond: #f6f6f6;
   --gris-bord: #e2e2e2;
   --gris-texte: #6b6b6b;
@@ -170,6 +170,11 @@ input[type="color"] {
   color: var(--gris-texte);
 }
 
+.month-count {
+  margin: -8px 0 12px;
+  font-size: 0.85rem;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
@@ -299,6 +304,12 @@ td.amount-cell {
   fill: var(--gris-texte);
 }
 
+.chart-value {
+  font-size: 10px;
+  fill: var(--orange-feu);
+  font-weight: 600;
+}
+
 .bar-row {
   display: flex;
   align-items: center;
@@ -339,6 +350,23 @@ td.amount-cell {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
   gap: 4px 16px;
+}
+
+.month-select-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.month-select-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.month-arrow {
+  flex: none;
+  margin: 0;
+  padding: 4px 8px;
 }
 
 .category-checkboxes {

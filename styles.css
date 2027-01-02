@@ -175,6 +175,17 @@ input[type="color"] {
   font-size: 0.85rem;
 }
 
+.month-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.month-actions .btn {
+  margin: 0;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
